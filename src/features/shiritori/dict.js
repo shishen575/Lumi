@@ -1,3 +1,5 @@
+import v8 from 'node:v8';
+import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { toHira, isKana } from './game.js';
@@ -30,9 +32,17 @@ const IDLE_MS = 10 * 60_000; // 10分、使われなかったら、辞書を手�
 const memNow = () => { const m = process.memoryUsage(), mb = (n) => Math.round(n / 1048576); return `RSS ${mb(m.rss)}MB / ヒープ ${mb(m.heapUsed)}MB / バッファ ${mb(m.arrayBuffers)}MB`; };
 /** 環境変数 SHIRITORI_KUROMOJI=0 のときは、辞書(約300MB)を、読み込まない(メモリの小さい環境用)。漢字の言葉は、Jisho での読み取り(remoteLookup)だけが頼りになる */
 export const kuromojiEnabled = () => process.env.SHIRITORI_KUROMOJI !== '0';
+/** 辞書を手放して、すぐに、ガベージコレクションを動かす(そのままだと、GCが動くまで、メモリが戻らない) */
+export function releaseTokenizer() {
+  if (!loading) return;
+  loading = null; console.log(`[shiritori] 辞書を手放しました (${memNow()})`);
+  const t = setTimeout(() => { if (forceGc()) console.log(`[shiritori] メモリを片付けました (${memNow()})`); }, 3000); t.unref?.();
+}
+let gcFn = null;
+function forceGc() { try { if (!gcFn) { v8.setFlagsFromString('--expose-gc'); gcFn = vm.runInNewContext('gc'); } gcFn(); return true; } catch { return false; } }
 export function tokenizer() {
   if (!kuromojiEnabled()) return Promise.resolve(null);
-  clearTimeout(idleTimer); idleTimer = setTimeout(() => { if (loading) console.log(`[shiritori] 辞書を手放しました (${memNow()})`); loading = null; }, IDLE_MS); idleTimer.unref?.();
+  clearTimeout(idleTimer); idleTimer = setTimeout(releaseTokenizer, IDLE_MS); idleTimer.unref?.();
   if (!loading) loading = new Promise((resolve) => {
     try {
       console.log(`[shiritori] 辞書を読み込みます (${memNow()})`);
