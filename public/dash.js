@@ -127,6 +127,7 @@ async function guildList() {
     <div class="h-row"><div><h1>サーバーを選択</h1><p class="mut" style="margin:4px 0 0">設定するサーバーを選んでください。${state.operator ? '運営として、BOTが入っているすべてのサーバーを操作できます。' : ''}</p></div></div>
     ${on.length ? `<div class="guilds">${on.map((g) => `<a class="gcard link" href="#${g.id}">${gicon(g)}<div class="gmeta"><div class="gname">${esc(g.name)}</div><span class="badge">${esc(LEVEL[g.level] ?? '')}</span></div>${ic('back', '')}</a>`).join('')}</div>`
       : `<div class="card empty">${ic('inbox')}<h2>操作できるサーバーがありません</h2><p>BOTが入っていて、あなたがオーナー・管理者・管理ロールのどれかに当てはまるサーバーが、ここに並びます。管理ロールは、サーバーのオーナーか管理者が、ダッシュボードの「アクセス権限」で選びます。</p></div>`}
+    ${state.operator ? `<div class="sec-t">運営用</div><div class="guilds"><a class="gcard link" href="/latency.html"><div class="gmeta"><div class="gname">📈 通信とメモリ</div><span class="badge">運営</span></div>${ic('back', '')}</a></div>` : ''}
     ${off.length ? `<div class="sec-t">BOTを招待できるサーバー</div><div class="guilds">${off.map((g) => `<div class="gcard">${gicon(g)}<div class="gmeta"><div class="gname">${esc(g.name)}</div><span class="badge mut">未導入</span></div><a class="btn ghost sm" href="${state.invite}&guild_id=${g.id}&disable_guild_select=true" target="_blank" rel="noopener">招待</a></div>`).join('')}</div>` : ''}
   </div>`;
   $$('.gcard.link svg').forEach((s) => (s.style.transform = 'rotate(180deg)'));
