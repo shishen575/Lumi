@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SqliteStore } from './session-store.js';
+import { memoryInfo, releaseItem } from './memory.js';
 import { latencyRows, latencySummary } from './latency.js';
 import { guildAccess, mountAccessRoutes, resolveAccess, isOperator } from './access.js';
 import { getKV, setKV, db } from './db.js';
@@ -77,6 +78,17 @@ export function startWeb(client, features) {
     if (!isOperator(req.session.user.id)) return res.status(403).json({ error: '運営だけが見られます' });
     const hours = Math.min(336, Math.max(1, Number(req.query.hours) || 6));
     res.json({ hours, rows: latencyRows(hours), summary: latencySummary(hours) });
+  });
+  // メモリの内訳と、手放せるもの(辞書など)。運営だけ
+  api.get('/ops/memory', (req, res) => {
+    if (!isOperator(req.session.user.id)) return res.status(403).json({ error: '運営だけが見られます' });
+    res.json(memoryInfo());
+  });
+  api.post('/ops/memory/release', (req, res) => {
+    if (!isOperator(req.session.user.id)) return res.status(403).json({ error: '運営だけが手放せます' });
+    if (!releaseItem(String(req.body?.name ?? ''))) return res.status(404).json({ error: 'そのものは、ありません' });
+    console.log(`[memory] 運営(${req.session.user.id})が、${req.body.name} を手放しました`);
+    setTimeout(() => res.json(memoryInfo()), 3500); // 片付けが終わってから、数字を返す
   });
   api.get('/me', (req, res) => res.json({ user: req.session.user }));
   api.get('/features', (req, res) => res.json(features.map((f) => ({ name: f.name, title: f.title, ui: f.ui }))));

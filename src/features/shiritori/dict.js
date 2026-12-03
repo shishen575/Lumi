@@ -6,6 +6,7 @@ import { toHira, isKana } from './game.js';
 import { WORDS } from './words.js';
 import { THEME_SET, THEME_BY_SURFACE } from './theme.js';
 import { remoteCheck } from './lookup.js';
+import { registerReleasable } from '../../core/memory.js';
 
 /** JMdict(EDRDG・CC BY-SA 4.0)の、3〜5文字の、ことば約9万語(読み)。はじめて使うときに、読み込む */
 let knownP = null;
@@ -34,10 +35,12 @@ const memNow = () => { const m = process.memoryUsage(), mb = (n) => Math.round(n
 export const kuromojiEnabled = () => process.env.SHIRITORI_KUROMOJI !== '0';
 /** 辞書を手放して、すぐに、ガベージコレクションを動かす(そのままだと、GCが動くまで、メモリが戻らない) */
 export function releaseTokenizer() {
+  clearTimeout(idleTimer);
   if (!loading) return;
   loading = null; console.log(`[shiritori] 辞書を手放しました (${memNow()})`);
   const t = setTimeout(() => { if (forceGc()) console.log(`[shiritori] メモリを片付けました (${memNow()})`); }, 3000); t.unref?.();
 }
+registerReleasable('kuromoji', { label: 'しりとりの辞書(kuromoji・約300MB)', loaded: () => !!loading, release: releaseTokenizer });
 let gcFn = null;
 function forceGc() { try { if (!gcFn) { v8.setFlagsFromString('--expose-gc'); gcFn = vm.runInNewContext('gc'); } gcFn(); return true; } catch { return false; } }
 export function tokenizer() {
