@@ -259,7 +259,7 @@ export async function importHistory(client, g, ch, { maxMessages = 3000 } = {}) 
   const done = getKV(g, 'shiritori_imports', {}) ?? {}, after = done[ch.id] ? BigInt(done[ch.id]) : 0n;
   const all = []; let before;
   for (let page = 0; page < Math.ceil(maxMessages / 100); page++) {
-    const batch = await ch.messages.fetch({ limit: 100, ...(before ? { before } : {}) });
+    const batch = await ch.messages.fetch({ limit: 100, cache: false, ...(before ? { before } : {}) });
     if (!batch.size) break;
     let stop = false; for (const m of batch.values()) { if (BigInt(m.id) <= after) { stop = true; continue; } all.push(m); }
     before = batch.last().id; if (stop || batch.size < 100) break;

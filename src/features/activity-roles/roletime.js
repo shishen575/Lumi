@@ -186,7 +186,7 @@ export async function importNotices(guild, channel, { authorId = null, roleId = 
   const g = guild.id, roles = guild.roles.cache, found = [], samples = [], unread = [];
   let scanned = 0, before, stop = false, oldest = null;
   while (scanned < maxMessages) {
-    const batch = await channel.messages.fetch({ limit: 100, ...(before ? { before } : {}) });
+    const batch = await channel.messages.fetch({ limit: 100, cache: false, ...(before ? { before } : {}) });
     if (!batch.size) break;
     for (const m of batch.values()) {
       oldest = oldest == null ? m.createdTimestamp : Math.min(oldest, m.createdTimestamp);

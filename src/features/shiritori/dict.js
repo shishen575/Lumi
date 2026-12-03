@@ -27,13 +27,18 @@ function knownReadings() {
 const require = createRequire(import.meta.url);
 let loading = null, idleTimer = null;
 const IDLE_MS = 10 * 60_000; // 10分、使われなかったら、辞書を手放す(メモリを返す)
+const memNow = () => { const m = process.memoryUsage(), mb = (n) => Math.round(n / 1048576); return `RSS ${mb(m.rss)}MB / ヒープ ${mb(m.heapUsed)}MB / バッファ ${mb(m.arrayBuffers)}MB`; };
+/** 環境変数 SHIRITORI_KUROMOJI=0 のときは、辞書(約300MB)を、読み込まない(メモリの小さい環境用)。漢字の言葉は、Jisho での読み取り(remoteLookup)だけが頼りになる */
+export const kuromojiEnabled = () => process.env.SHIRITORI_KUROMOJI !== '0';
 export function tokenizer() {
-  clearTimeout(idleTimer); idleTimer = setTimeout(() => { loading = null; }, IDLE_MS); idleTimer.unref?.();
+  if (!kuromojiEnabled()) return Promise.resolve(null);
+  clearTimeout(idleTimer); idleTimer = setTimeout(() => { if (loading) console.log(`[shiritori] 辞書を手放しました (${memNow()})`); loading = null; }, IDLE_MS); idleTimer.unref?.();
   if (!loading) loading = new Promise((resolve) => {
     try {
+      console.log(`[shiritori] 辞書を読み込みます (${memNow()})`);
       const kuromoji = require('kuromoji');
       const dicPath = path.join(path.dirname(require.resolve('kuromoji/package.json')), 'dict');
-      kuromoji.builder({ dicPath }).build((err, tk) => { if (err) { console.warn('[shiritori] 辞書を読み込めませんでした:', err.message); resolve(null); } else resolve(tk); });
+      kuromoji.builder({ dicPath }).build((err, tk) => { if (err) { console.warn('[shiritori] 辞書を読み込めませんでした:', err.message); resolve(null); } else { console.log(`[shiritori] 辞書を読み込みました (${memNow()})`); resolve(tk); } });
     } catch (e) { console.warn('[shiritori] 辞書を使えません:', e.message); resolve(null); }
   });
   return loading;

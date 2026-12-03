@@ -41,7 +41,7 @@ async function run(guild, targets) {
     let before;
     try {
       for (;;) {
-        const batch = await ch.messages.fetch({ limit: 100, ...(before ? { before } : {}) });
+        const batch = await ch.messages.fetch({ limit: 100, cache: false, ...(before ? { before } : {}) });
         if (!batch.size) break;
         db.exec('BEGIN');
         for (const m of batch.values()) if (m.type === MessageType.ChannelPinnedMessage && m.author && !m.author.bot) { found += Number(ins.run(g, m.id, ch.id, m.author.id, m.reference?.messageId ?? null, m.createdTimestamp).changes); }

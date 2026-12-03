@@ -8,6 +8,11 @@ export function noteInteraction({ lagMs = 0, missed = false } = {}) {
   if (lagMs > arrivalSinceRecord) arrivalSinceRecord = Math.round(lagMs);
   if (missed) missedSinceRecord++;
 }
+/** メモリの内訳(MB)。RSS とヒープの差が、ヒープの外(external・arrayBuffers = 辞書などの型付き配列)なのかを見分けるため */
+export function memLine(m = process.memoryUsage()) {
+  const mb = (n) => Math.round(n / 1048576);
+  return `メモリ ${mb(m.rss)}MB / ヒープ ${mb(m.heapUsed)}MB / 外部 ${mb(m.external)}MB / バッファ ${mb(m.arrayBuffers)}MB`;
+}
 let stallSinceRecord = 0; // 前回の記録から、いちばん長かった止まり(ms)
 export function healthSnapshot(now = Date.now()) {
   while (stalls.length && now - stalls[0].at > 3600_000) stalls.shift();
@@ -43,7 +48,7 @@ export function startHealthMonitor(client) {
     stallSinceRecord = Math.max(stallSinceRecord, Math.round(drift));
     const cpuPct = ((used.user + used.system) / 1000) / (drift + 1000) * 100;
     const m = process.memoryUsage();
-    console.warn(`[health] 処理が ${Math.round(drift)}ms 止まりました (CPU ${cpuPct.toFixed(0)}% / メモリ ${Math.round(m.rss / 1048576)}MB / ヒープ ${Math.round(m.heapUsed / 1048576)}MB / Discordとの通信 ${ping()} / REST ${restMs === null ? '不明' : `${restMs}ms`})`);
+    console.warn(`[health] 処理が ${Math.round(drift)}ms 止まりました (CPU ${cpuPct.toFixed(0)}% / ${memLine(m)} / Discordとの通信 ${ping()} / REST ${restMs === null ? '不明' : `${restMs}ms`})`);
   }, 1000);
   t.unref?.();
   // 1分ごとに、通常の通信(REST)の速さを測る。ゲートウェイだけが遅いのか、通信全体が遅いのかを見分けるため
@@ -64,7 +69,7 @@ export function startHealthMonitor(client) {
   // 5分ごとに、状況を1行(メモリの増え方を見るため)
   const s = setInterval(() => {
     const m = process.memoryUsage();
-    console.log(`[health] メモリ ${Math.round(m.rss / 1048576)}MB / ヒープ ${Math.round(m.heapUsed / 1048576)}MB / 通信 ${ping()} / REST ${restMs === null ? '不明' : `${restMs}ms`} / 稼働 ${Math.round(process.uptime() / 60)}分`);
+    console.log(`[health] ${memLine(m)} / 通信 ${ping()} / REST ${restMs === null ? '不明' : `${restMs}ms`} / 稼働 ${Math.round(process.uptime() / 60)}分`);
   }, 5 * 60_000);
   s.unref?.();
 }

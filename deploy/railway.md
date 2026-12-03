@@ -30,6 +30,8 @@ BOT・ダッシュボード・公式サイトを、ひとまとめにして、Ra
 | `OPERATOR_IDS` | いまと同じ |
 | `MESSAGE_CONTENT_INTENT` | いまと同じ(`1` など) |
 | `BUMP_EVERY` / `BUMP_MINUTES` / `TTS_API_URL` など | 使っているものだけ、いまと同じ |
+| `SHIRITORI_KUROMOJI` | 省略(使う)。Free プラン(メモリ 0.5GB)に移すときは `0`(辞書の約300MBを読み込まない。漢字の言葉は、サーバーごとの「外の辞書で調べる」がオンのときだけ通る) |
+| `MALLOC_ARENA_MAX` | `2`(Dockerfile に入っているので、入れなくてもよい) |
 | `LUMI_NO_LOGIN` | `1`(**引っ越しの間だけ**。Discord にログインしないで、Webだけ起動する) |
 | `MIGRATION_TOKEN` | 16文字以上のランダムな文字列(**引っ越しの間だけ**) |
 | `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` | `10`(再起動の前の「5秒待つ」が、途中で切られないように) |

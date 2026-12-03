@@ -178,7 +178,7 @@ async function run(guild, fresh) {
       let before = row.cursor ?? upto;
       try {
         for (;;) {
-          const batch = await ch.messages.fetch({ limit: 100, before });
+          const batch = await ch.messages.fetch({ limit: 100, cache: false, before });
           if (!batch.size) break;
           const per = new Map(), times = [];
           let reachedStart = false;
@@ -233,7 +233,7 @@ async function scanGap(guild, gid, from, to) {
     let cursor = SnowflakeUtil.generate({ timestamp: from }).toString();
     try {
       for (;;) {
-        const batch = await ch.messages.fetch({ after: cursor, limit: 100 }); // cursorより新しい100件
+        const batch = await ch.messages.fetch({ after: cursor, limit: 100, cache: false }); // cursorより新しい100件
         if (!batch.size) break;
         const per = new Map();
         let maxId = cursor, passedEnd = false;
