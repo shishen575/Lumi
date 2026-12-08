@@ -52,6 +52,30 @@ Dash.registerTab({
       fillActions(); await load(); if (info.import?.status === 'running') tick();
     },
   }, {
+    id: 'roles', title: 'ロールの権限', icon: 'shield',
+    async render(el, { api, esc, pageHeader }) {
+      const r = await api('/roles'), danger = new Set(r.danger);
+      const chip = (t) => `<span style="display:inline-block;margin:2px 4px 2px 0;padding:2px 9px;border-radius:999px;font-size:12.5px;border:1px solid ${danger.has(t) ? 'var(--err,#c0392b)' : 'var(--line)'};${danger.has(t) ? 'color:var(--err,#c0392b);font-weight:700' : ''}">${esc(t)}</span>`;
+      el.innerHTML = `<style>.rp summary{cursor:pointer;display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:6px 0}.rp{border-bottom:1px solid var(--line);padding:2px 0}.rp .dot{width:12px;height:12px;border-radius:50%;flex:none}</style>
+        ${pageHeader('ロールの権限', 'ロールごとの、いまの権限を見られます。上のロールほど、サーバーの中で位が高いロールです。')}
+        <div class="card"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;align-items:end">
+          <div class="field" style="margin:0"><label class="f" for="rp-q">ロール名</label><input id="rp-q" type="text" autocomplete="off" placeholder="名前の一部"></div>
+          <div class="field" style="margin:0"><label class="f" for="rp-p">この権限を持つロール</label><select id="rp-p"><option value="">指定しない</option>${r.all.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join('')}</select></div>
+          <div class="field" style="margin:0"><label class="f" for="rp-d">危険な権限</label><select id="rp-d"><option value="">すべてのロール</option><option value="1">持つロールだけ</option></select></div></div>
+          <p class="hint" id="rp-sum"></p><div id="rp-list"></div></div>`;
+      const $ = (id) => el.querySelector(id);
+      const draw = () => {
+        const q = $('#rp-q').value.trim().toLowerCase(), p = $('#rp-p').value, d = $('#rp-d').value === '1';
+        const list = r.roles.filter((x) => (!q || x.name.toLowerCase().includes(q)) && (!p || x.admin || x.perms.includes(p)) && (!d || x.admin || x.perms.some((t) => danger.has(t))));
+        $('#rp-sum').textContent = `${list.length} / ${r.roles.length} ロール${p ? '(管理者のロールは、すべての権限を持つので、含みます)' : ''}`;
+        $('#rp-list').innerHTML = list.map((x) => { const dg = x.perms.filter((t) => danger.has(t));
+          return `<details class="rp"><summary><span class="dot" style="background:${x.color ?? 'var(--line)'}"></span><b>${esc(x.name)}</b><span class="mut">${x.members}人 ・ 権限 ${x.perms.length}個</span>${x.admin ? '<span class="badge warn">管理者(すべての権限)</span>' : ''}${x.managed ? '<span class="badge mut">BOT・連携</span>' : ''}${dg.length && !x.admin ? `<span class="badge warn">危険な権限 ${dg.length}</span>` : ''}</summary>
+            <div style="padding:4px 0 10px 22px">${x.perms.length ? x.perms.map(chip).join('') : '<span class="mut">権限は、ありません</span>'}</div></details>`; }).join('') || '<p class="hint">当てはまるロールは、ありません。</p>';
+      };
+      for (const id of ['#rp-q']) $(id).oninput = draw; $('#rp-p').onchange = draw; $('#rp-d').onchange = draw;
+      draw();
+    },
+  }, {
     id: 'exclude', title: '除外するチャンネル', icon: 'shield',
     async render(el, { api, esc, toast, pageHeader }) {
       const r = await api('/exclude'), picked = new Set(r.selected);

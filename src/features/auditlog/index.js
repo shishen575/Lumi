@@ -224,6 +224,16 @@ export default {
       const all = [...CAT_OF.keys()], codes = [...new Set((Array.isArray(req.body?.codes) ? req.body.codes : []).map(Number))].filter((c) => CAT_OF.has(c));
       setKV(req.guild.id, 'auditlog_actions', codes.length === all.length ? null : codes); res.json({ selected: codes });
     });
+    // 各ロールの、いまの権限(日本語の名前で)。ロールの権限の見直しに使う
+    router.get('/roles', (req, res) => {
+      if (!guard(req, res)) return;
+      const g = req.guild, DANGER = ['管理者', 'サーバーの管理', 'ロールの管理', 'チャンネルの管理', 'メンバーをキック', 'メンバーをBAN', '@everyoneなどにメンション', 'ウェブフックの管理', 'メッセージの管理', 'メンバーをタイムアウト'];
+      const roles = [...g.roles.cache.values()].sort((a, b) => b.position - a.position).map((r) => {
+        const perms = permNames(r.permissions.bitfield);
+        return { id: r.id, name: r.id === g.id ? '@everyone(全員)' : r.name, color: r.color ? `#${r.color.toString(16).padStart(6, '0')}` : null, members: r.id === g.id ? g.memberCount : r.members.size, managed: !!r.managed, admin: r.permissions.has(PermissionFlagsBits.Administrator), perms };
+      });
+      res.json({ danger: DANGER, all: Object.values(PERM_JA), roles });
+    });
     router.post('/import', (req, res) => { // 過去の分を、取り込む(運営・オーナー・管理者)
       if (!guard(req, res)) return;
       res.json({ started: importPast(req.guild, { replace: !!req.body?.replace }) });
