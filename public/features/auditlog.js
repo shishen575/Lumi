@@ -93,7 +93,7 @@ Dash.registerTab({
         if (!cur) { $('#rm-sum').textContent = ''; $('#rm-list').innerHTML = ''; $('#rm-csv').hidden = true; $('#rm-re').hidden = true; return; }
         const q = $('#rm-q').value.trim().toLowerCase(), list = cur.members.filter((m) => !q || m.name.toLowerCase().includes(q) || m.id.includes(q));
         $('#rm-csv').hidden = false; $('#rm-re').hidden = false;
-        $('#rm-sum').textContent = `${cur.role.name} ・ ${cur.members.length}人${cur.stale ? '(⚠ 最新の人の一覧を読み込めませんでした。抜けた人が残っているかもしれません。もう一度開き直してください)' : ''}${q ? `(${list.length}人が、当てはまります)` : ''} ・ 「ロールを取った日」は、Lumiが記録している分だけです`;
+        $('#rm-sum').textContent = `${cur.role.name} ・ ${cur.members.length}人${cur.checkedCount != null ? `(サーバーの全員 ${cur.checkedCount}人と照らし合わせ済み ${new Date(cur.checkedAt).toLocaleTimeString('ja-JP')})` : '(サーバーの全員とは、まだ照らし合わせていません)'}${cur.stale ? '(⚠ 最新の人の一覧を読み込めませんでした。抜けた人が残っているかもしれません。もう一度開き直してください)' : ''}${q ? `(${list.length}人が、当てはまります)` : ''} ・ 「ロールを取った日」は、Lumiが記録している分だけです`;
         $('#rm-list').innerHTML = list.length ? `<table class="rm-t" style="width:100%;min-width:560px"><tr><th>名前</th><th>サーバーに入った日</th><th>ロールを取った日</th></tr>${list.map((m) => `<tr><td title="${esc(m.id)}">${esc(m.name)}${m.bot ? ' <span class="badge mut">BOT</span>' : ''}</td><td>${when(m.joinedAt)}</td><td>${when(m.obtainedAt)}</td></tr>`).join('')}</table>` : '<p class="hint">当てはまる人は、いません。</p>';
       };
       const load = async (id) => { cur = null; draw(); if (!id) return; $('#rm-sum').textContent = '読み込み中…'; try { cur = await api(`/roles/${encodeURIComponent(id)}/members`); } catch { $('#rm-sum').textContent = ''; } draw(); };
