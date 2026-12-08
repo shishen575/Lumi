@@ -106,6 +106,7 @@ const ins = () => db.prepare('INSERT OR IGNORE INTO audit_log (guild_id, id, cat
 /** 1件、記録する。記録したら true */
 export function recordEntry(guildId, entry) {
   const cat = CAT_OF.get(entry.action); if (!cat) return false;
+  if (entry.action === A.MemberRoleUpdate && !(entry.changes?.length)) console.log(`[auditlog] ロールの付与・剥奪に、変更の中身がありませんでした (記録 ${entry.id})`); // 原因調べ用
   const r = ins().run(guildId, entry.id, cat, entry.action, entry.executorId ?? null, entry.targetId ?? null, entry.extra?.channel?.id ?? null, describe(entry), entry.reason ? clip(entry.reason, 200) : null, entry.createdTimestamp ?? Date.now());
   return Number(r.changes) > 0;
 }
@@ -236,7 +237,16 @@ export default {
       // メンバーは「表示名(@ユーザー名)」。ニックネームも表示名もないときは「@ユーザー名」(名前ではなく、アカウントのIDだと分かるように)
       const who = (m) => { const un = m.user?.username; return !un ? m.displayName : m.displayName === un ? `@${un}` : `${m.displayName}(@${un})`; };
       const nm = (u) => { if (!u) return null; const m = g.members.cache.get(u); return m ? who(m) : g.roles.cache.get(u)?.name ?? g.channels.cache.get(u)?.name ?? null; };
-      return rows.map((r) => ({ ...r, detail: renderDetail(g, r.detail), label: ACTION_LABEL[r.action] ?? '操作', catLabel: CATS[r.cat], actor: nm(r.actor_id), target: nm(r.target_id), channel: r.channel_id ? g.channels.cache.get(r.channel_id)?.name ?? null : null }));
+      // ロールの付与・剥奪で、内容が空のとき: Lumi が記録している、ロールの付け外し(role_log)から、同じ人・近い時刻のものを探す
+      const roleFill = (r) => {
+        if (r.action !== A.MemberRoleUpdate || (r.detail && r.detail !== '{}') || !r.target_id) return r.detail; // 「{}」は、内容が、何もなかった記録
+        try {
+          const got = db.prepare('SELECT role_id, action FROM role_log WHERE guild_id=? AND user_id=? AND at BETWEEN ? AND ?').all(g.id, r.target_id, r.at - 60_000, r.at + 60_000), nameOf = (id) => g.roles.cache.get(id)?.name ?? id;
+          const parts = ['add', 'remove'].map((act) => [act, [...new Set(got.filter((x) => x.action === act).map((x) => nameOf(x.role_id)))]]).filter(([, n]) => n.length).map(([act, n]) => `${act === 'add' ? '付与' : '剥奪'}: ${n.join('、')}`);
+          return parts.length ? JSON.stringify({ t: parts.join(' / ') }) : '(内容を取得できませんでした)';
+        } catch { return '(内容を取得できませんでした)'; }
+      };
+      return rows.map((r) => ({ ...r, detail: renderDetail(g, roleFill(r)), label: ACTION_LABEL[r.action] ?? '操作', catLabel: CATS[r.cat], actor: nm(r.actor_id), target: nm(r.target_id), channel: r.channel_id ? g.channels.cache.get(r.channel_id)?.name ?? null : null }));
     };
     router.get('/list', async (req, res) => {
       if (!guard(req, res)) return;
