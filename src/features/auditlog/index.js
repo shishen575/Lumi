@@ -159,6 +159,11 @@ export function excludedIds(guild) {
   return [...out];
 }
 
+const EXPORT_MAX = 20000;
+const fmtJst = (t) => new Date(Number(t) + 9 * 3600_000).toISOString().replace('T', ' ').slice(0, 19);
+/** CSVの1つのセル。「=」「+」「-」「@」で始まる文字は、表計算ソフトで、式として動かないように、先頭に ' を付ける */
+export const csvCell = (v) => { let t = String(v ?? ''); if (/^[=+\-@\t\r]/.test(t)) t = `'${t}`; return /[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+
 export default {
   name: 'auditlog',
   title: '監査ログ',
@@ -210,16 +215,38 @@ export default {
       if (!guard(req, res)) return;
       res.json({ started: importPast(req.guild) });
     });
-    router.get('/list', async (req, res) => {
-      if (!guard(req, res)) return;
-      const g = req.guild, q = String(req.query.user ?? '').trim().normalize('NFKC').toLowerCase();
-      let users = null; // 人の絞り込み: 名前の一部か、ID(実行した人にも、対象の人にも、当てはまる)
-      if (q) { users = /^\d{15,25}$/.test(q) ? [q] : [...g.members.cache.values()].filter((m) => [m.displayName, m.user?.username, m.user?.globalName].some((n) => String(n ?? '').normalize('NFKC').toLowerCase().includes(q))).slice(0, 100).map((m) => m.id); }
-      const { rows, hasMore } = listEntries(g.id, { action: req.query.action ?? null, channel: req.query.channel ?? null, users, from: req.query.from ?? null, to: req.query.to ?? null, exclude: excludedIds(g), actions: getActions(g.id), cat: req.query.cat, limit: req.query.limit, beforeAt: req.query.before_at ?? null, beforeId: req.query.before_id ?? null });
+    // 画面と、CSVで、同じ絞り込みを使う(人: 名前の一部か、ID。実行した人にも、対象の人にも、当てはまる)
+    const filterOf = (g, qs) => {
+      const q = String(qs.user ?? '').trim().normalize('NFKC').toLowerCase();
+      let users = null;
+      if (q) users = /^\d{15,25}$/.test(q) ? [q] : [...g.members.cache.values()].filter((m) => [m.displayName, m.user?.username, m.user?.globalName].some((n) => String(n ?? '').normalize('NFKC').toLowerCase().includes(q))).slice(0, 100).map((m) => m.id);
+      return { action: qs.action ?? null, channel: qs.channel ?? null, users, from: qs.from ?? null, to: qs.to ?? null, exclude: excludedIds(g), actions: getActions(g.id), cat: qs.cat };
+    };
+    const withNames = async (g, rows) => {
       const ids = [...new Set(rows.flatMap((r) => [r.actor_id, r.target_id]).filter((u) => u && /^\d+$/.test(u)))].filter((u) => !g.members.cache.has(u));
       for (let k = 0; k < ids.length; k += 100) { try { await g.members.fetch({ user: ids.slice(k, k + 100) }); } catch { /* 取れない人は、IDのまま */ } }
       const nm = (u) => (u ? g.members.cache.get(u)?.displayName ?? g.roles.cache.get(u)?.name ?? g.channels.cache.get(u)?.name ?? null : null);
-      res.json({ hasMore, rows: rows.map((r) => ({ ...r, detail: renderDetail(g, r.detail), label: ACTION_LABEL[r.action] ?? '操作', catLabel: CATS[r.cat], actor: nm(r.actor_id), target: nm(r.target_id), channel: r.channel_id ? g.channels.cache.get(r.channel_id)?.name ?? null : null })) });
+      return rows.map((r) => ({ ...r, detail: renderDetail(g, r.detail), label: ACTION_LABEL[r.action] ?? '操作', catLabel: CATS[r.cat], actor: nm(r.actor_id), target: nm(r.target_id), channel: r.channel_id ? g.channels.cache.get(r.channel_id)?.name ?? null : null }));
+    };
+    router.get('/list', async (req, res) => {
+      if (!guard(req, res)) return;
+      const g = req.guild, { rows, hasMore } = listEntries(g.id, { ...filterOf(g, req.query), limit: req.query.limit, beforeAt: req.query.before_at ?? null, beforeId: req.query.before_id ?? null });
+      res.json({ hasMore, rows: await withNames(g, rows) });
+    });
+    // CSVで出力: 画面の絞り込みと同じ条件で、新しい順に、最大 EXPORT_MAX 件
+    router.get('/export.csv', async (req, res) => {
+      if (!guard(req, res)) return;
+      const g = req.guild, f = filterOf(g, req.query), all = []; let cur = {};
+      while (all.length < EXPORT_MAX) {
+        const { rows, hasMore } = listEntries(g.id, { ...f, limit: 100, ...cur }); all.push(...rows);
+        if (!hasMore || !rows.length) break; cur = { beforeAt: rows.at(-1).at, beforeId: rows.at(-1).id };
+      }
+      const out = await withNames(g, all);
+      const head = ['日時(日本時間)', '種類', '操作', '実行した人', '実行した人のID', '対象', '対象のID', 'チャンネル', '内容', '理由'];
+      const body = out.map((r) => [fmtJst(r.at), r.catLabel, r.label, r.actor ?? '', r.actor_id ?? '', r.target ?? '', r.target_id ?? '', r.channel ?? '', r.detail ?? '', r.reason ?? '']);
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="auditlog-${new Date().toISOString().slice(0, 10)}.csv"`);
+      res.send('\uFEFF' + [head, ...body].map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n'); // 先頭の BOM は、Excel で、文字化けしないため
     });
   },
 };
