@@ -9,24 +9,24 @@ Dash.registerTab({
       const when = (t) => new Date(t).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
       const actionOpts = () => acts.groups.filter((g) => !F.cat || g.cat === F.cat).flatMap((g) => g.actions);
       // 画面の骨組みは、1回だけ作る(入力の途中で、描き直さない)。表だけを、書き換える
-      el.innerHTML = `${pageHeader('監査ログ', `ロール・メンバー・チャンネル・メッセージ削除を、記録しています(${info.days}日ぶん)。`)}
+      el.innerHTML = `<style>.al-t th,.al-t td{text-align:left;vertical-align:top;padding:8px 10px}.al-t th{white-space:nowrap}.al-t td:first-child{white-space:nowrap}</style>${pageHeader('監査ログ', `ロール・メンバー・チャンネル・メッセージ削除を、記録しています(${info.days}日ぶん)。`)}
         ${info.canView ? '' : '<div class="card"><p class="hint" style="color:var(--bad,#c0392b)">BOTに「監査ログを表示」の権限がないので、記録されません。</p></div>'}
-        <div class="card"><div class="acts" style="flex-wrap:wrap;gap:8px">
-          <select id="f-cat" aria-label="種類"><option value="">種類: すべて</option>${Object.entries(info.cats).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select>
-          <select id="f-action" aria-label="操作"></select>
-          <select id="f-channel" aria-label="チャンネル"><option value="">チャンネル: すべて</option>${chs.groups.map((g) => `<optgroup label="${esc(g.name)}">${g.channels.map((c) => `<option value="${c.id}">#${esc(c.name)}</option>`).join('')}</optgroup>`).join('')}</select>
-          <input id="f-user" type="search" placeholder="人(名前の一部・ID)" aria-label="人" style="min-width:150px">
-          <label class="hint">から <input id="f-from" type="date"></label><label class="hint">まで <input id="f-to" type="date"></label>
-          <button class="btn ghost sm" id="f-clear" type="button">クリア</button>
-          <button class="btn" id="imp" type="button">過去の分を、取り込む</button></div>
+        <div class="card"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;align-items:end">
+          <div class="field" style="margin:0"><label class="f" for="f-cat">種類</label><select id="f-cat"><option value="">すべて</option>${Object.entries(info.cats).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select></div>
+          <div class="field" style="margin:0"><label class="f" for="f-action">操作</label><select id="f-action"></select></div>
+          <div class="field" style="margin:0"><label class="f" for="f-channel">チャンネル</label><select id="f-channel"><option value="">すべて</option>${chs.groups.map((g) => `<optgroup label="${esc(g.name)}">${g.channels.map((c) => `<option value="${c.id}">#${esc(c.name)}</option>`).join('')}</optgroup>`).join('')}</select></div>
+          <div class="field" style="margin:0"><label class="f" for="f-user">人(名前の一部・ID)</label><input id="f-user" type="text" autocomplete="off" placeholder="例: あさごろも"></div>
+          <div class="field" style="margin:0"><label class="f" for="f-from">から</label><input id="f-from" type="date"></div>
+          <div class="field" style="margin:0"><label class="f" for="f-to">まで</label><input id="f-to" type="date"></div></div>
+          <div class="acts" style="margin-top:12px"><button class="btn ghost sm" id="f-clear" type="button">フィルターをクリア</button><button class="btn sm" id="imp" type="button">過去の分を、取り込む</button></div>
           <p class="hint" id="sum"></p><div id="tbl"></div><div class="acts" id="moreWrap" style="margin-top:10px" hidden><button class="btn" id="more" type="button">もっと見る</button></div></div>`;
       const $ = (id) => el.querySelector(id);
-      const fillActions = () => { $('#f-action').innerHTML = `<option value="">操作: すべて</option>${actionOpts().map((a) => `<option value="${a.code}">${esc(a.label)}</option>`).join('')}`; $('#f-action').value = F.action; };
+      const fillActions = () => { $('#f-action').innerHTML = `<option value="">すべて</option>${actionOpts().map((a) => `<option value="${a.code}">${esc(a.label)}</option>`).join('')}`; $('#f-action').value = F.action; };
       const dayMs = (d, add = 0) => (d ? new Date(`${d}T00:00:00+09:00`).getTime() + add * 86400000 : ''); // 日本時間の日付
       const draw = () => {
         $('#sum').textContent = `記録 ${info.count}件${info.oldest ? ` ・ いちばん古い: ${new Date(info.oldest).toLocaleDateString('ja-JP')}` : ''}${info.import?.status === 'running' ? ` ・ 取り込み中… ${info.import.scanned}件` : ''}`;
         $('#imp').disabled = info.import?.status === 'running'; $('#imp').textContent = info.import?.status === 'running' ? `取り込み中… ${info.import.scanned}件` : '過去の分を、取り込む';
-        $('#tbl').innerHTML = rows.length ? `<table><tr><th>日時</th><th>種類</th><th>実行した人</th><th>対象</th><th>内容</th></tr>${rows.map((r) => `<tr><td>${when(r.at)}</td><td>${esc(r.label)}</td><td>${esc(r.actor ?? r.actor_id ?? '—')}</td><td>${esc(r.target ?? r.target_id ?? '')}${r.channel ? ` #${esc(r.channel)}` : ''}</td><td>${esc(r.detail ?? '')}${r.reason ? `<br><span class="mut">理由: ${esc(r.reason)}</span>` : ''}</td></tr>`).join('')}</table>` : '<p class="hint">当てはまる記録は、ありません。</p>';
+        $('#tbl').innerHTML = rows.length ? `<div style="overflow-x:auto"><table class="al-t" style="width:100%;min-width:680px"><tr><th>日時</th><th>種類</th><th>実行した人</th><th>対象</th><th>内容</th></tr>${rows.map((r) => `<tr><td style="white-space:nowrap">${when(r.at)}</td><td>${esc(r.label)}</td><td>${esc(r.actor ?? r.actor_id ?? '—')}</td><td>${esc(r.target ?? r.target_id ?? '')}${r.channel ? ` #${esc(r.channel)}` : ''}</td><td>${esc(r.detail ?? '')}${r.reason ? `<br><span class="mut">理由: ${esc(r.reason)}</span>` : ''}</td></tr>`).join('')}</table></div>` : '<p class="hint">当てはまる記録は、ありません。</p>';
         $('#moreWrap').hidden = !more;
       };
       const load = async (append = false) => {
