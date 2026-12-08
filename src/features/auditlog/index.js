@@ -30,20 +30,67 @@ export const ACTION_LABEL = {
 const DAYS = Math.max(1, Number(process.env.AUDITLOG_DAYS) || 90);
 const clip = (v, n = 80) => { const s = typeof v === 'string' ? v : JSON.stringify(v); return s == null ? '' : s.length > n ? `${s.slice(0, n)}…` : s; };
 
-/** 変更の中身を、短い文にする(権限の数字などは、そのまま。長いものは、切る) */
+/** 変更の中身を記録する(あとで、名前に直して表示できるように、IDや数字は、そのまま残す)。{ t: 短い文, c: [[key, old, new], ...], w: 権限の対象の名前 } */
 export function describe(entry) {
-  const out = [], x = entry.extra ?? {};
+  const x = entry.extra ?? {}, t = [], c = [];
+  let w = null;
   if (entry.action === A.MemberRoleUpdate) {
-    for (const c of entry.changes ?? []) { const names = (Array.isArray(c.new) ? c.new : []).map((r) => r.name ?? r.id).join('、'); if (names) out.push(`${c.key === '$add' ? '付与' : '剥奪'}: ${clip(names, 120)}`); }
-  } else if (entry.action === A.MessageDelete) { out.push(`${x.count ?? 1}件`); }
-  else if (entry.action === A.MessageBulkDelete) { out.push(`${entry.extra?.count ?? '?'}件`); }
-  else if (entry.action === A.MemberPrune) { out.push(`${x.removed ?? '?'}人(${x.days ?? '?'}日)`); }
+    for (const ch of entry.changes ?? []) { const names = (Array.isArray(ch.new) ? ch.new : []).map((r) => r.name ?? r.id).join('、'); if (names) t.push(`${ch.key === '$add' ? '付与' : '剥奪'}: ${clip(names, 120)}`); }
+  } else if (entry.action === A.MessageDelete) { t.push(`${x.count ?? 1}件`); }
+  else if (entry.action === A.MessageBulkDelete) { t.push(`${x.count ?? '?'}件`); }
+  else if (entry.action === A.MemberPrune) { t.push(`${x.removed ?? '?'}人(${x.days ?? '?'}日)`); }
   else {
-    for (const c of (entry.changes ?? []).slice(0, 5)) out.push(c.old !== undefined && c.new !== undefined ? `${c.key}: ${clip(c.old)} → ${clip(c.new)}` : `${c.key}: ${clip(c.new ?? c.old)}`);
-    if ((entry.changes?.length ?? 0) > 5) out.push(`ほか${entry.changes.length - 5}件`);
-    if (x.channel?.name || x.role?.name) out.push(clip(x.channel?.name ?? x.role?.name, 40));
+    for (const ch of (entry.changes ?? []).slice(0, 8)) c.push([ch.key, ch.old === undefined ? null : clip(ch.old, 120), ch.new === undefined ? null : clip(ch.new, 120)]);
+    if ((entry.changes?.length ?? 0) > 8) t.push(`ほか${entry.changes.length - 8}件`);
+    if ([A.ChannelOverwriteCreate, A.ChannelOverwriteUpdate, A.ChannelOverwriteDelete].includes(entry.action)) w = x.name ?? x.displayName ?? x.user?.username ?? (x.id ?? null);
   }
-  return clip(out.join(' / '), 500);
+  return JSON.stringify({ ...(t.length ? { t: t.join(' / ') } : {}), ...(c.length ? { c } : {}), ...(w ? { w: String(w) } : {}) });
+}
+
+const PERM_JA = {
+  CreateInstantInvite: '招待を作成', KickMembers: 'メンバーをキック', BanMembers: 'メンバーをBAN', Administrator: '管理者', ManageChannels: 'チャンネルの管理', ManageGuild: 'サーバーの管理', AddReactions: 'リアクションの追加',
+  ViewAuditLog: '監査ログを表示', PrioritySpeaker: '優先スピーカー', Stream: '配信', ViewChannel: 'チャンネルを見る', SendMessages: 'メッセージを送信', SendTTSMessages: '読み上げメッセージを送信', ManageMessages: 'メッセージの管理',
+  EmbedLinks: '埋め込みリンク', AttachFiles: 'ファイルを添付', ReadMessageHistory: 'メッセージ履歴を読む', MentionEveryone: '@everyoneなどにメンション', UseExternalEmojis: '外部の絵文字を使う', ViewGuildInsights: 'サーバーインサイトを見る',
+  Connect: '接続', Speak: '発言', MuteMembers: 'メンバーをミュート', DeafenMembers: 'メンバーをスピーカーミュート', MoveMembers: 'メンバーを移動', UseVAD: '音声検出を使う', ChangeNickname: 'ニックネームの変更',
+  ManageNicknames: 'ニックネームの管理', ManageRoles: 'ロールの管理', ManageWebhooks: 'ウェブフックの管理', ManageGuildExpressions: '絵文字・スタンプの管理', UseApplicationCommands: 'アプリのコマンドを使う', RequestToSpeak: '発言リクエスト',
+  ManageEvents: 'イベントの管理', ManageThreads: 'スレッドの管理', CreatePublicThreads: '公開スレッドを作成', CreatePrivateThreads: '非公開スレッドを作成', UseExternalStickers: '外部のスタンプを使う', SendMessagesInThreads: 'スレッドでメッセージを送信',
+  UseEmbeddedActivities: 'アクティビティを使う', ModerateMembers: 'メンバーをタイムアウト', ViewCreatorMonetizationAnalytics: '収益化アナリティクスを見る', UseSoundboard: 'サウンドボードを使う', CreateGuildExpressions: '絵文字・スタンプの作成',
+  CreateEvents: 'イベントの作成', UseExternalSounds: '外部のサウンドを使う', SendVoiceMessages: 'ボイスメッセージを送信', SendPolls: '投票を作成', UseExternalApps: '外部のアプリを使う',
+};
+const FLAG_NAMES = Object.entries(PermissionFlagsBits).map(([name, bit]) => [name, bit]);
+/** 権限の数字(ビット)を、日本語の名前の一覧にする */
+export const permNames = (bits) => { try { const v = BigInt(bits); return FLAG_NAMES.filter(([, b]) => (v & b) === b).map(([n]) => PERM_JA[n] ?? n); } catch { return []; } };
+const list = (a) => (a.length ? a.join('、') : 'なし');
+const CHANNEL_KEYS = new Set(['parent_id', 'channel_id', 'afk_channel_id', 'rules_channel_id', 'public_updates_channel_id', 'system_channel_id']);
+const KEY_JA = { name: '名前', topic: 'トピック', parent_id: 'カテゴリ', position: '位置', nsfw: '年齢制限', rate_limit_per_user: '低速モード(秒)', bitrate: 'ビットレート', user_limit: '人数制限', color: '色', hoist: 'メンバー一覧で分けて表示', mentionable: 'メンションを許可', permissions: '権限', allow: '許可', deny: '拒否', nick: 'ニックネーム', communication_disabled_until: 'タイムアウトの終わり', type: '種類' };
+/** 1つの変更を、名前に直した文にする。guild があれば、チャンネル・ロールのIDを、名前にする */
+export function fmtChange(guild, [k, o, n]) {
+  const label = KEY_JA[k] ?? k;
+  if (['allow', 'deny', 'permissions'].includes(k)) {
+    let add = [], rem = [];
+    try { const ob = BigInt(o ?? 0), nb = BigInt(n ?? 0); add = permNames(nb & ~ob); rem = permNames(ob & ~nb); } catch { return `${label}: ${o ?? ''} → ${n ?? ''}`; }
+    return `${label} — 追加: ${list(add)} / 外した: ${list(rem)}`;
+  }
+  const nm = (v) => {
+    if (v == null || v === '') return 'なし';
+    if (CHANNEL_KEYS.has(k)) return guild?.channels?.cache?.get(String(v))?.name ?? String(v);
+    if (k === 'color') { const h = Number(v); return Number.isFinite(h) ? `#${h.toString(16).padStart(6, '0')}` : String(v); }
+    if (typeof v === 'string' && /^(true|false)$/.test(v)) return v === 'true' ? 'オン' : 'オフ';
+    return String(v);
+  };
+  return o == null ? `${label}: ${nm(n)}` : n == null ? `${label}: ${nm(o)}(削除)` : `${label}: ${nm(o)} → ${nm(n)}`;
+}
+/** 保存した内容を、表示用の文にする(古い記録の、ただの文は、そのまま) */
+export function renderDetail(guild, detail) {
+  if (!detail) return '';
+  if (detail[0] !== '{') return detail;
+  try {
+    const d = JSON.parse(detail), out = [];
+    if (d.w) out.push(`対象: ${guild?.roles?.cache?.get(d.w)?.name ?? guild?.members?.cache?.get(d.w)?.displayName ?? d.w}`);
+    for (const ch of d.c ?? []) out.push(fmtChange(guild, ch));
+    if (d.t) out.push(d.t);
+    return out.join(' / ');
+  } catch { return detail; }
 }
 
 const ins = () => db.prepare('INSERT OR IGNORE INTO audit_log (guild_id, id, cat, action, actor_id, target_id, channel_id, detail, reason, at) VALUES (?,?,?,?,?,?,?,?,?,?)');
@@ -122,7 +169,7 @@ export default {
       const ids = [...new Set(rows.flatMap((r) => [r.actor_id, r.target_id]).filter((u) => u && /^\d+$/.test(u)))].filter((u) => !g.members.cache.has(u));
       for (let k = 0; k < ids.length; k += 100) { try { await g.members.fetch({ user: ids.slice(k, k + 100) }); } catch { /* 取れない人は、IDのまま */ } }
       const nm = (u) => (u ? g.members.cache.get(u)?.displayName ?? g.roles.cache.get(u)?.name ?? g.channels.cache.get(u)?.name ?? null : null);
-      res.json({ hasMore, rows: rows.map((r) => ({ ...r, label: ACTION_LABEL[r.action] ?? '操作', catLabel: CATS[r.cat], actor: nm(r.actor_id), target: nm(r.target_id), channel: r.channel_id ? g.channels.cache.get(r.channel_id)?.name ?? null : null })) });
+      res.json({ hasMore, rows: rows.map((r) => ({ ...r, detail: renderDetail(g, r.detail), label: ACTION_LABEL[r.action] ?? '操作', catLabel: CATS[r.cat], actor: nm(r.actor_id), target: nm(r.target_id), channel: r.channel_id ? g.channels.cache.get(r.channel_id)?.name ?? null : null })) });
     });
   },
 };
