@@ -71,7 +71,8 @@ export function fmtChange(guild, [k, o, n]) {
   if (['allow', 'deny', 'permissions'].includes(k)) {
     let add = [], rem = [];
     try { const ob = BigInt(o ?? 0), nb = BigInt(n ?? 0); add = permNames(nb & ~ob); rem = permNames(ob & ~nb); } catch { return `${label}: ${o ?? ''} → ${n ?? ''}`; }
-    return `${label} — 追加: ${list(add)} / 外した: ${list(rem)}`;
+    const parts = [...(add.length ? [`追加: ${list(add)}`] : []), ...(rem.length ? [`外した: ${list(rem)}`] : [])]; // 無い方は、出さない
+    return `${label} — ${parts.join(' / ') || '変わりなし'}`;
   }
   const nm = (v) => {
     if (v == null || v === '') return 'なし';
