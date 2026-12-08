@@ -240,8 +240,8 @@ export default {
       const ids = [...new Set(rows.flatMap((r) => [r.actor_id, r.target_id]).filter((u) => u && /^\d+$/.test(u)))].filter((u) => force || !g.members.cache.has(u) || Date.now() - (freshAt.get(`${g.id}:${u}`) ?? 0) > 600_000); // force: 「更新」ボタンのとき
       for (let k = 0; k < ids.length; k += 100) { try { await g.members.fetch({ user: ids.slice(k, k + 100) }); for (const u of ids.slice(k, k + 100)) freshAt.set(`${g.id}:${u}`, Date.now()); } catch { /* 取れない人は、古い名前かIDのまま */ } }
       // メンバーは「表示名(@ユーザー名)」。ニックネームも表示名もないときは「@ユーザー名」(名前ではなく、アカウントのIDだと分かるように)
-      const who = (m) => { const un = m.user?.username; return !un ? m.displayName : m.displayName === un ? `@${un}` : `${m.displayName}(@${un})`; };
-      const nm = (u) => { if (!u) return null; const m = g.members.cache.get(u); return m ? who(m) : g.roles.cache.get(u)?.name ?? g.channels.cache.get(u)?.name ?? null; };
+      const who = (m, id) => { const un = m.user?.username; return !un ? m.displayName : m.displayName === un ? `@${un}(ID: ${id})` : `${m.displayName}(@${un})`; }; // 名前がなく、ユーザー名だけのときは、だれか分かるように、IDも出す
+      const nm = (u) => { if (!u) return null; const m = g.members.cache.get(u); return m ? who(m, u) : g.roles.cache.get(u)?.name ?? g.channels.cache.get(u)?.name ?? null; };
       // ロールの付与・剥奪で、内容が空のとき: Lumi が記録している、ロールの付け外し(role_log)から、同じ人・近い時刻のものを探す
       const roleFill = (r) => {
         if (r.action !== A.MemberRoleUpdate || (r.detail && r.detail !== '{}') || !r.target_id) return r.detail; // 「{}」は、内容が、何もなかった記録
