@@ -169,6 +169,7 @@ export function excludedIds(guild) {
 }
 
 const EXPORT_MAX = 20000;
+const freshAt = new Map(); // 名前を取り直した時刻(サーバー:人)
 const fmtJst = (t) => new Date(Number(t) + 9 * 3600_000).toISOString().replace('T', ' ').slice(0, 19);
 /** CSVの1つのセル。「=」「+」「-」「@」で始まる文字は、表計算ソフトで、式として動かないように、先頭に ' を付ける */
 export const csvCell = (v) => { let t = String(v ?? ''); if (/^[=+\-@\t\r]/.test(t)) t = `'${t}`; return /[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
@@ -232,8 +233,9 @@ export default {
       return { action: qs.action ?? null, channel: qs.channel ?? null, users, from: qs.from ?? null, to: qs.to ?? null, exclude: excludedIds(g), actions: getActions(g.id), cat: qs.cat };
     };
     const withNames = async (g, rows) => {
-      const ids = [...new Set(rows.flatMap((r) => [r.actor_id, r.target_id]).filter((u) => u && /^\d+$/.test(u)))].filter((u) => !g.members.cache.has(u));
-      for (let k = 0; k < ids.length; k += 100) { try { await g.members.fetch({ user: ids.slice(k, k + 100) }); } catch { /* 取れない人は、IDのまま */ } }
+      // 名前を、最新にする: BOTが覚えている名前は、本人が名前を変えても、古いままのことがある。そこで、一覧に出る人は、Discordから取り直す(同じ人は、10分に1回まで)
+      const ids = [...new Set(rows.flatMap((r) => [r.actor_id, r.target_id]).filter((u) => u && /^\d+$/.test(u)))].filter((u) => !g.members.cache.has(u) || Date.now() - (freshAt.get(`${g.id}:${u}`) ?? 0) > 600_000);
+      for (let k = 0; k < ids.length; k += 100) { try { await g.members.fetch({ user: ids.slice(k, k + 100) }); for (const u of ids.slice(k, k + 100)) freshAt.set(`${g.id}:${u}`, Date.now()); } catch { /* 取れない人は、古い名前かIDのまま */ } }
       // メンバーは「表示名(@ユーザー名)」。ニックネームも表示名もないときは「@ユーザー名」(名前ではなく、アカウントのIDだと分かるように)
       const who = (m) => { const un = m.user?.username; return !un ? m.displayName : m.displayName === un ? `@${un}` : `${m.displayName}(@${un})`; };
       const nm = (u) => { if (!u) return null; const m = g.members.cache.get(u); return m ? who(m) : g.roles.cache.get(u)?.name ?? g.channels.cache.get(u)?.name ?? null; };
