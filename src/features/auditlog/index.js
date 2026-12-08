@@ -104,9 +104,15 @@ export function recordEntry(guildId, entry) {
 export const prune = (now = Date.now()) => db.prepare('DELETE FROM audit_log WHERE at < ?').run(now - DAYS * 86_400_000).changes;
 
 /** 一覧: カテゴリで絞り込み、新しい順。cursor は、前のページの最後の { at, id } */
-export function listEntries(guildId, { cat = null, limit = 50, beforeAt = null, beforeId = null, exclude = [], actions = null } = {}) {
+export function listEntries(guildId, { cat = null, limit = 50, beforeAt = null, beforeId = null, exclude = [], actions = null, action = null, channel = null, users = null, from = null, to = null } = {}) {
   const lim = Math.min(100, Math.max(1, Number(limit) || 50)), args = [guildId];
   let where = 'guild_id = ?';
+  // 画面のフィルター(その場で絞る)
+  if (action != null && action !== '') { where += ' AND action = ?'; args.push(Number(action)); }
+  if (channel) { where += " AND (channel_id = ? OR (cat = 'channel' AND target_id = ?))"; args.push(String(channel), String(channel)); }
+  if (users) { if (!users.length) return { rows: [], hasMore: false }; const q = users.map(() => '?').join(','); where += ` AND (actor_id IN (${q}) OR target_id IN (${q}))`; args.push(...users, ...users); }
+  if (from != null && from !== '') { where += ' AND at >= ?'; args.push(Number(from)); }
+  if (to != null && to !== '') { where += ' AND at < ?'; args.push(Number(to)); }
   if (actions) { if (!actions.length) return { rows: [], hasMore: false }; where += ` AND action IN (${actions.map(() => '?').join(',')})`; args.push(...actions.map(Number)); } // 見る操作の種類を、選んでいるとき
   if (exclude.length) { const q = exclude.map(() => '?').join(','); where += ` AND (channel_id IS NULL OR channel_id NOT IN (${q})) AND NOT (cat = 'channel' AND target_id IN (${q}))`; args.push(...exclude, ...exclude); } // 除外したチャンネル(メッセージ削除は、そのチャンネル。チャンネルの作成・変更などは、対象のチャンネル) if (cat && CATS[cat]) { where += ' AND cat = ?'; args.push(cat); }
   if (beforeAt != null) { where += ' AND (at < ? OR (at = ? AND id < ?))'; args.push(Number(beforeAt), Number(beforeAt), String(beforeId ?? '')); }
@@ -206,7 +212,10 @@ export default {
     });
     router.get('/list', async (req, res) => {
       if (!guard(req, res)) return;
-      const g = req.guild, { rows, hasMore } = listEntries(g.id, { exclude: excludedIds(g), actions: getActions(g.id), cat: req.query.cat, limit: req.query.limit, beforeAt: req.query.before_at ?? null, beforeId: req.query.before_id ?? null });
+      const g = req.guild, q = String(req.query.user ?? '').trim().normalize('NFKC').toLowerCase();
+      let users = null; // 人の絞り込み: 名前の一部か、ID(実行した人にも、対象の人にも、当てはまる)
+      if (q) { users = /^\d{15,25}$/.test(q) ? [q] : [...g.members.cache.values()].filter((m) => [m.displayName, m.user?.username, m.user?.globalName].some((n) => String(n ?? '').normalize('NFKC').toLowerCase().includes(q))).slice(0, 100).map((m) => m.id); }
+      const { rows, hasMore } = listEntries(g.id, { action: req.query.action ?? null, channel: req.query.channel ?? null, users, from: req.query.from ?? null, to: req.query.to ?? null, exclude: excludedIds(g), actions: getActions(g.id), cat: req.query.cat, limit: req.query.limit, beforeAt: req.query.before_at ?? null, beforeId: req.query.before_id ?? null });
       const ids = [...new Set(rows.flatMap((r) => [r.actor_id, r.target_id]).filter((u) => u && /^\d+$/.test(u)))].filter((u) => !g.members.cache.has(u));
       for (let k = 0; k < ids.length; k += 100) { try { await g.members.fetch({ user: ids.slice(k, k + 100) }); } catch { /* 取れない人は、IDのまま */ } }
       const nm = (u) => (u ? g.members.cache.get(u)?.displayName ?? g.roles.cache.get(u)?.name ?? g.channels.cache.get(u)?.name ?? null : null);
