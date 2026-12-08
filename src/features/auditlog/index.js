@@ -188,6 +188,15 @@ const fmtJst = (t) => new Date(Number(t) + 9 * 3600_000).toISOString().replace('
 /** CSVの1つのセル。「=」「+」「-」「@」で始まる文字は、表計算ソフトで、式として動かないように、先頭に ' を付ける */
 export const csvCell = (v) => { let t = String(v ?? ''); if (/^[=+\-@\t\r]/.test(t)) t = `'${t}`; return /[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
 
+/** 人を探す: IDか、名前の一部。複数に当てはまるときは、候補を返す */
+export async function resolveUser(g, q) {
+  if (/^\d{15,25}$/.test(q)) { const m = g.members.cache.get(q) ?? await g.members.fetch(q).catch(() => null); return { id: q, label: m ? `${m.displayName}(@${m.user.username})` : q, inGuild: !!m }; }
+  const ql = q.toLowerCase(), hit = [...g.members.cache.values()].filter((m) => [m.displayName, m.user?.username, m.user?.globalName].some((n) => String(n ?? '').normalize('NFKC').toLowerCase().includes(ql)));
+  if (!hit.length) return { error: '当てはまる人が、見つかりません(抜けた人は、IDで探してください)', code: 404 };
+  if (hit.length > 1) return { choices: hit.slice(0, 25).map((m) => ({ id: m.id, label: `${m.displayName}(@${m.user.username})` })), more: hit.length > 25 };
+  return { id: hit[0].id, label: `${hit[0].displayName}(@${hit[0].user.username})`, inGuild: true };
+}
+
 export default {
   name: 'auditlog',
   title: '監査ログ',
@@ -257,14 +266,8 @@ export default {
       if (!q) return res.status(400).json({ error: 'ユーザー(名前の一部かID)を入れてください' });
       if (!Number.isFinite(from) || !Number.isFinite(to) || from >= to) return res.status(400).json({ error: '期間が、正しくありません' });
       if (to - from > 92 * 86_400_000) return res.status(400).json({ error: '期間は、最大 92日までです' });
-      let userId = null, label = '';
-      if (/^\d{15,25}$/.test(q)) { userId = q; const m = g.members.cache.get(q) ?? await g.members.fetch(q).catch(() => null); label = m ? `${m.displayName}(@${m.user.username})` : q; }
-      else {
-        const ql = q.toLowerCase(), hit = [...g.members.cache.values()].filter((m) => [m.displayName, m.user?.username, m.user?.globalName].some((n) => String(n ?? '').normalize('NFKC').toLowerCase().includes(ql)));
-        if (!hit.length) return res.status(404).json({ error: '当てはまる人が、見つかりません(抜けた人は、IDで探してください)' });
-        if (hit.length > 1) return res.json({ choices: hit.slice(0, 25).map((m) => ({ id: m.id, label: `${m.displayName}(@${m.user.username})` })), more: hit.length > 25 });
-        userId = hit[0].id; label = `${hit[0].displayName}(@${hit[0].user.username})`;
-      }
+      const who = await resolveUser(g, q); if (who.error) return res.status(who.code ?? 400).json({ error: who.error }); if (who.choices) return res.json(who);
+      const userId = who.id, label = who.label;
       console.log(`[auditlog] ${req.actor?.id ?? '?'} が、発言を検索しました (対象 ${userId} / ${new Date(from).toISOString().slice(0, 10)}〜${new Date(Math.min(to, now)).toISOString().slice(0, 10)})`);
       const job = startSearch(g, { userId, userLabel: label, from, to: Math.min(to, now), by: req.actor?.id ?? null });
       res.json({ started: !!job, job: jobView(job) });
@@ -303,6 +306,18 @@ export default {
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="role-${req.params.id}.csv"`);
       res.send('\uFEFF' + [['名前', 'ID', 'BOT', 'サーバーに入った日時(日本時間)', 'ロールを取った日時(日本時間・Lumiの記録)'], ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n');
+    });
+    // ---- ある人が、どのロールを持っているか ----
+    router.get('/member-roles', async (req, res) => {
+      if (!guard(req, res)) return;
+      const g = req.guild, q = String(req.query.user ?? '').trim().normalize('NFKC'); if (!q) return res.status(400).json({ error: '人(名前の一部かID)を入れてください' });
+      const who = await resolveUser(g, q); if (who.error) return res.status(who.code ?? 400).json({ error: who.error }); if (who.choices) return res.json(who);
+      const m = await g.members.fetch({ user: who.id, force: true }).catch(() => null); // いまの状態を、取り直す
+      if (!m) { g.members.cache.delete(who.id); return res.status(404).json({ error: `${who.label} は、サーバーに居ません(抜けたようです)` }); }
+      let got = new Map();
+      try { got = new Map(db.prepare("SELECT role_id, MIN(at) at FROM role_log WHERE guild_id=? AND user_id=? AND action='add' GROUP BY role_id").all(g.id, who.id).map((x) => [x.role_id, x.at])); } catch { /* 記録が無ければ、空 */ }
+      const roles = [...m.roles.cache.values()].filter((r) => r.id !== g.id).sort((a, b) => b.position - a.position).map((r) => ({ id: r.id, name: r.name, color: r.color ? `#${r.color.toString(16).padStart(6, '0')}` : null, obtainedAt: got.get(r.id) ?? null }));
+      res.json({ id: m.id, label: whoLabel(m, m.id), bot: !!m.user?.bot, joinedAt: m.joinedTimestamp ?? null, roles });
     });
     router.post('/import', (req, res) => { // 過去の分を、取り込む(運営・オーナー・管理者)
       if (!guard(req, res)) return;

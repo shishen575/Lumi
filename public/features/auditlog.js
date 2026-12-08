@@ -101,6 +101,40 @@ Dash.registerTab({
       $('#rm-csv').onclick = () => { if (cur) location.href = `/api/guilds/${gid}/f/auditlog/roles/${encodeURIComponent(cur.role.id)}/members.csv`; };
     },
   }, {
+    id: 'memberroles', title: '人のロール', icon: 'list',
+    async render(el, { api, esc, pageHeader }) {
+      const rl = await api('/roles');
+      const when = (t) => (t ? new Date(t).toLocaleDateString('ja-JP') : null);
+      let cur = null;
+      el.innerHTML = `${pageHeader('人のロール', 'ある人が、どのロールを持っているかを、いまの状態で調べます。')}
+        <div class="card"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;align-items:end">
+          <div class="field" style="margin:0"><label class="f" for="mr-u">人(名前の一部・ID)</label><input id="mr-u" type="text" autocomplete="off" placeholder="例: あさごろも"></div>
+          <div class="acts"><button class="btn sm" id="mr-go" type="button">🔍 調べる</button></div></div>
+          <div id="mr-choose"></div><div id="mr-out"></div></div>`;
+      const $ = (id) => el.querySelector(id);
+      const show = () => {
+        if (!cur) { $('#mr-out').innerHTML = ''; return; }
+        const has = new Map(cur.roles.map((r) => [r.id, r]));
+        $('#mr-out').innerHTML = `<h3 style="margin:16px 0 4px">${esc(cur.label)}${cur.bot ? ' <span class="badge mut">BOT</span>' : ''}</h3>
+          <p class="hint">${cur.joinedAt ? `サーバーに入った日: ${esc(when(cur.joinedAt))} ・ ` : ''}ロール ${cur.roles.length}個(位の高い順)。「取った日」は、Lumiが記録している分だけです。</p>
+          <div class="field" style="max-width:360px"><label class="f" for="mr-c">このロールを持っているか、確かめる</label><select id="mr-c"><option value="">選んでください</option>${rl.roles.filter((x) => x.name !== '@everyone(全員)').map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></div>
+          <p id="mr-ans" style="font-weight:700;margin:6px 0 12px"></p>
+          <div>${cur.roles.length ? cur.roles.map((r) => `<span style="display:inline-flex;align-items:center;gap:6px;margin:3px 6px 3px 0;padding:3px 11px;border-radius:999px;border:1px solid var(--line);font-size:13px"><i style="width:10px;height:10px;border-radius:50%;background:${r.color ?? 'var(--line)'};display:inline-block"></i>${esc(r.name)}${r.obtainedAt ? `<span class="mut"> ${esc(when(r.obtainedAt))}</span>` : ''}</span>`).join('') : '<span class="mut">ロールは、ありません</span>'}</div>`;
+        $('#mr-c').onchange = (e) => { const id = e.target.value, r = has.get(id), name = rl.roles.find((x) => x.id === id)?.name; $('#mr-ans').innerHTML = !id ? '' : r ? `✅ 持っています(${esc(name)})${r.obtainedAt ? ` ・ 取った日: ${esc(when(r.obtainedAt))}` : ''}` : `❌ 持っていません(${esc(name)})`; };
+      };
+      const run = async (q) => {
+        $('#mr-choose').innerHTML = ''; cur = null; show();
+        try {
+          const r = await api(`/member-roles?user=${encodeURIComponent(q)}`);
+          if (r.choices) { $('#mr-choose').innerHTML = `<p class="hint" style="margin-top:10px">当てはまる人が、${r.choices.length}人以上います。選んでください。</p><div class="acts">${r.choices.map((c) => `<button class="btn ghost sm" data-id="${esc(c.id)}" type="button">${esc(c.label)}</button>`).join('')}</div>`; return; }
+          cur = r; show();
+        } catch { /* 理由は、画面の上に出る */ }
+      };
+      $('#mr-go').onclick = () => run($('#mr-u').value.trim());
+      $('#mr-u').onkeydown = (e) => { if (e.key === 'Enter') run($('#mr-u').value.trim()); };
+      $('#mr-choose').onclick = (e) => { const id = e.target.dataset?.id; if (id) { $('#mr-u').value = id; run(id); } };
+    },
+  }, {
     id: 'messages', title: '発言の検索', icon: 'list',
     async render(el, { api, esc, toast, pageHeader, gid }) {
       const jst = (d, add = 0) => new Date(`${d}T00:00:00+09:00`).getTime() + add * 86400000; // 日本時間の日付
