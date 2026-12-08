@@ -18,7 +18,7 @@ Dash.registerTab({
           <div class="field" style="margin:0"><label class="f" for="f-user">人(名前の一部・ID)</label><input id="f-user" type="text" autocomplete="off" placeholder="例: あさごろも"></div>
           <div class="field" style="margin:0"><label class="f" for="f-from">から</label><input id="f-from" type="date"></div>
           <div class="field" style="margin:0"><label class="f" for="f-to">まで</label><input id="f-to" type="date"></div></div>
-          <div class="acts" style="margin-top:12px"><button class="btn sm" id="f-go" type="button">🔍 検索</button><button class="btn ghost sm" id="f-clear" type="button">フィルターをクリア</button><button class="btn ghost sm" id="csv" type="button">CSVで出力</button><button class="btn sm" id="imp" type="button">過去の分を、取り込む</button></div>
+          <div class="acts" style="margin-top:12px"><button class="btn sm" id="f-go" type="button">🔍 検索</button><button class="btn ghost sm" id="f-clear" type="button">フィルターをクリア</button><button class="btn ghost sm" id="rf" type="button">🔄 更新</button><button class="btn ghost sm" id="csv" type="button">CSVで出力</button><button class="btn sm" id="imp" type="button">過去の分を、取り込む</button></div>
           <p class="hint" id="sum"></p><div id="tbl"></div><div class="acts" id="moreWrap" style="margin-top:10px" hidden><button class="btn" id="more" type="button">もっと見る</button></div></div>`;
       const $ = (id) => el.querySelector(id);
       const fillActions = () => { $('#f-action').innerHTML = `<option value="">すべて</option>${actionOpts().map((a) => `<option value="${a.code}">${esc(a.label)}</option>`).join('')}`; $('#f-action').value = F.action; };
@@ -30,8 +30,8 @@ Dash.registerTab({
         $('#moreWrap').hidden = !more;
       };
       const params = (q) => { for (const [k, v] of Object.entries({ cat: F.cat, action: F.action, channel: F.channel, user: F.user.trim(), from: dayMs(F.from), to: dayMs(F.to, 1) })) if (v !== '') q.set(k, v); return q; }; // to は、その日の終わりまで
-      const load = async (append = false) => {
-        const last = rows.at(-1), q = params(new URLSearchParams({ limit: '50' }));
+      const load = async (append = false, fresh = false) => {
+        const last = rows.at(-1), q = params(new URLSearchParams({ limit: '50', ...(fresh ? { fresh: '1' } : {}) }));
         if (append && last) { q.set('before_at', last.at); q.set('before_id', last.id); }
         const r = await api(`/list?${q}`); rows = append ? rows.concat(r.rows) : r.rows; more = r.hasMore; draw();
       };
@@ -41,6 +41,8 @@ Dash.registerTab({
       const go = () => { read(); apply(); };
       $('#f-cat').onchange = () => { const keep = $('#f-action').value; fillActions(); if (actionOpts().some((a) => String(a.code) === keep)) $('#f-action').value = keep; };
       $('#f-go').onclick = go;
+      // 更新: 最後に検索した条件のまま、先頭から読み直す。件数も、名前も、最新にする
+      $('#rf').onclick = async () => { const b = $('#rf'); b.disabled = true; b.textContent = '更新中…'; try { Object.assign(info, await api('/info')); rows = []; await load(false, true); } finally { b.disabled = false; b.textContent = '🔄 更新'; } };
       $('#csv').onclick = () => { location.href = `/api/guilds/${gid}/f/auditlog/export.csv?${params(new URLSearchParams())}`; }; // 最後に検索した条件で、ダウンロードする(最大2万件)
       $('#f-user').onkeydown = (e) => { if (e.key === 'Enter') go(); };
       $('#f-clear').onclick = () => { Object.keys(F).forEach((k) => (F[k] = '')); for (const id of ['#f-cat', '#f-channel', '#f-user', '#f-from', '#f-to']) $(id).value = ''; fillActions(); apply(); };

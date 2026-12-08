@@ -232,9 +232,9 @@ export default {
       if (q) users = /^\d{15,25}$/.test(q) ? [q] : [...g.members.cache.values()].filter((m) => [m.displayName, m.user?.username, m.user?.globalName].some((n) => String(n ?? '').normalize('NFKC').toLowerCase().includes(q))).slice(0, 100).map((m) => m.id);
       return { action: qs.action ?? null, channel: qs.channel ?? null, users, from: qs.from ?? null, to: qs.to ?? null, exclude: excludedIds(g), actions: getActions(g.id), cat: qs.cat };
     };
-    const withNames = async (g, rows) => {
+    const withNames = async (g, rows, { force = false } = {}) => {
       // 名前を、最新にする: BOTが覚えている名前は、本人が名前を変えても、古いままのことがある。そこで、一覧に出る人は、Discordから取り直す(同じ人は、10分に1回まで)
-      const ids = [...new Set(rows.flatMap((r) => [r.actor_id, r.target_id]).filter((u) => u && /^\d+$/.test(u)))].filter((u) => !g.members.cache.has(u) || Date.now() - (freshAt.get(`${g.id}:${u}`) ?? 0) > 600_000);
+      const ids = [...new Set(rows.flatMap((r) => [r.actor_id, r.target_id]).filter((u) => u && /^\d+$/.test(u)))].filter((u) => force || !g.members.cache.has(u) || Date.now() - (freshAt.get(`${g.id}:${u}`) ?? 0) > 600_000); // force: 「更新」ボタンのとき
       for (let k = 0; k < ids.length; k += 100) { try { await g.members.fetch({ user: ids.slice(k, k + 100) }); for (const u of ids.slice(k, k + 100)) freshAt.set(`${g.id}:${u}`, Date.now()); } catch { /* 取れない人は、古い名前かIDのまま */ } }
       // メンバーは「表示名(@ユーザー名)」。ニックネームも表示名もないときは「@ユーザー名」(名前ではなく、アカウントのIDだと分かるように)
       const who = (m) => { const un = m.user?.username; return !un ? m.displayName : m.displayName === un ? `@${un}` : `${m.displayName}(@${un})`; };
@@ -253,7 +253,7 @@ export default {
     router.get('/list', async (req, res) => {
       if (!guard(req, res)) return;
       const g = req.guild, { rows, hasMore } = listEntries(g.id, { ...filterOf(g, req.query), limit: req.query.limit, beforeAt: req.query.before_at ?? null, beforeId: req.query.before_id ?? null });
-      res.json({ hasMore, rows: await withNames(g, rows) });
+      res.json({ hasMore, rows: await withNames(g, rows, { force: req.query.fresh === '1' }) });
     });
     // CSVで出力: 画面の絞り込みと同じ条件で、新しい順に、最大 EXPORT_MAX 件
     router.get('/export.csv', async (req, res) => {
