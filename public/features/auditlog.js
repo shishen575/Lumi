@@ -197,14 +197,26 @@ Dash.registerTab({
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;align-items:end;margin-top:16px">
             <div class="field" style="margin:0"><label class="f" for="sp-f">から</label><input id="sp-f" type="date"></div>
             <div class="field" style="margin:0"><label class="f" for="sp-t">まで</label><input id="sp-t" type="date"></div></div>
-          <div class="acts" style="margin-top:12px"><button class="btn sm" id="sp-go" type="button">🔍 集める</button><button class="btn ghost sm" id="sp-stop" type="button" hidden>止める</button><button class="btn ghost sm" id="sp-csv" type="button" hidden>CSVで出力</button><button class="btn ghost sm" id="sp-mcsv" type="button" hidden>内容もCSVで出力</button></div>
-          <p class="hint" id="sp-sum"></p><div id="sp-list" style="overflow-x:auto"></div></div>`;
+          <div class="acts" style="margin-top:12px"><button class="btn sm" id="sp-go" type="button">🔍 集める</button><button class="btn ghost sm" id="sp-stop" type="button" hidden>止める</button><button class="btn ghost sm" id="sp-csv" type="button" hidden>CSVで出力</button><button class="btn ghost sm" id="sp-mcsv" type="button" hidden>発言の内容をCSVで出力</button></div>
+          <p class="hint" id="sp-sum"></p><div id="sp-list" style="overflow-x:auto"></div>
+          <div id="sp-tl-box" hidden><h3 style="margin:18px 0 6px">発言の内容(新しい順)</h3><div class="field" style="max-width:320px"><label class="f" for="sp-q">名前・内容で絞り込む</label><input id="sp-q" type="text" autocomplete="off"></div><p class="hint" id="sp-tl-sum"></p><div id="sp-tl"></div></div></div>`;
       const $ = (id) => el.querySelector(id);
+      let lastJob = null;
+      const drawTl = () => {
+        const j = lastJob, q = $('#sp-q').value.trim().toLowerCase();
+        $('#sp-tl-box').hidden = !j?.timeline?.length;
+        if (!j?.timeline?.length) return;
+        const list = j.timeline.filter((m) => !q || m.userName.toLowerCase().includes(q) || m.userId.includes(q) || m.content.toLowerCase().includes(q) || m.channel.toLowerCase().includes(q));
+        $('#sp-tl-sum').textContent = `${j.timelineTotal}件${j.msgsCut ? '(多いので、5000件で止めました。期間を短くしてください)' : ''}${j.timeline.length < j.timelineTotal ? ` ・ 画面には、新しい ${j.timeline.length}件まで(CSVには、全部)` : ''}${q ? ` ・ 絞り込み ${list.length}件` : ''}`;
+        $('#sp-tl').innerHTML = list.map((m) => `<div style="margin:8px 0;padding-bottom:8px;border-bottom:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere"><b>${esc(m.userName)}</b> <span class="mut">${when(m.at)} #${esc(m.channel)}</span> <a href="${esc(m.url)}" target="_blank" rel="noopener">開く</a><br>${esc(m.content) || '<span class="mut">(本文なし)</span>'}${m.files.length ? `<br><span class="mut">添付: ${esc(m.files.join(' / '))}</span>` : ''}</div>`).join('') || '<p class="hint">当てはまる発言は、ありません。</p>';
+      };
+      $('#sp-q').oninput = drawTl;
       $('#sp-t').value = ymd(Date.now()); $('#sp-f').value = ymd(Date.now() - 7 * 86400000);
       const draw = (st) => {
         const j = st.job;
         $('#sp-stop').hidden = j?.status !== 'running'; $('#sp-csv').hidden = !j?.userCount; $('#sp-mcsv').hidden = !j?.userCount; $('#sp-go').disabled = j?.status === 'running';
         $('#sp-warn').innerHTML = st.intent ? '' : '<p class="hint" style="color:var(--bad,#c0392b)">発言の本文を読めません(人と回数だけ出ます)。内容も見るには、環境変数 MESSAGE_CONTENT_INTENT=1 が必要です。</p>';
+        lastJob = j; if (j?.status !== 'running') drawTl(); // 集めている間は、作り直さない(読みづらくなるため)
         if (!j) { $('#sp-sum').textContent = ''; $('#sp-list').innerHTML = ''; return; }
         const notes = { scan: '読むメッセージが多すぎたので、途中で止めました(期間を短くしてください)', time: '時間がかかりすぎたので、途中で止めました(期間を短くしてください)' };
         $('#sp-sum').textContent = `${j.channels.length > 3 ? `${j.channels.slice(0, 3).join('、')} ほか` : j.channels.join('、')} ・ ${new Date(j.from).toLocaleDateString('ja-JP')} 〜 ${new Date(j.to - 1).toLocaleDateString('ja-JP')} ・ ${j.status === 'running' ? `調べています… ${j.done} / ${j.total || '?'} チャンネル(${j.scanned.toLocaleString()}件を読みました)` : j.status === 'error' ? `失敗しました: ${j.error}` : j.status === 'stopped' ? '止めました' : `${j.scanned.toLocaleString()}件を読みました`} ・ 発言した人 ${j.userCount}人${j.truncated ? ` ・ ${notes[j.truncated]}` : ''}${j.users.length < j.userCount ? ` ・ 画面には、${j.users.length}人まで(CSVには、全員)` : ''}`;

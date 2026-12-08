@@ -23,7 +23,7 @@ export function cancelSpeakers(g) { const j = jobs.get(g); if (j?.status === 'ru
 export function startSpeakers(guild, { channelIds, from, to, by = null, targets = collectTargets }) {
   const g = guild.id; if (isCounting(g)) return null;
   const sel = new Set(channelIds);
-  const job = { channelIds: [...sel], from, to, by, status: 'running', total: 0, done: 0, scanned: 0, users: new Map(), keptMsgs: 0, truncated: null, startedAt: Date.now(), finishedAt: null, error: null, cancel: false };
+  const job = { channelIds: [...sel], from, to, by, status: 'running', total: 0, done: 0, scanned: 0, users: new Map(), keptMsgs: 0, timeline: [], msgsCut: false, truncated: null, startedAt: Date.now(), finishedAt: null, error: null, cancel: false };
   jobs.set(g, job);
   (async () => {
     try {
@@ -46,7 +46,7 @@ export function startSpeakers(guild, { channelIds, from, to, by = null, targets 
                 let u = job.users.get(a.id);
                 if (!u) job.users.set(a.id, u = { id: a.id, name: nm === a.username ? `@${a.username}` : `${nm}(@${a.username})`, bot: !!a.bot, count: 0, first: m.createdTimestamp, last: m.createdTimestamp, channels: new Set(), msgs: [] });
                 u.count++; u.channels.add(ch.name);
-                if (job.keptMsgs < MAX_MSGS) { u.msgs.push({ at: m.createdTimestamp, channel: ch.name, content: clip(m.content ?? '', 800), files: [...(m.attachments?.values?.() ?? [])].map((x) => x.name ?? 'file'), url: m.url }); job.keptMsgs++; } if (m.createdTimestamp < u.first) u.first = m.createdTimestamp; if (m.createdTimestamp > u.last) u.last = m.createdTimestamp;
+                if (job.keptMsgs < MAX_MSGS) { const rec = { at: m.createdTimestamp, userId: a.id, userName: u.name, channel: ch.name, content: clip(m.content ?? '', 800), files: [...(m.attachments?.values?.() ?? [])].map((x) => x.name ?? 'file'), url: m.url }; if (u.msgs.length < PER_USER * 4) u.msgs.push(rec); job.timeline.push(rec); job.keptMsgs++; } else job.msgsCut = true; if (m.createdTimestamp < u.first) u.first = m.createdTimestamp; if (m.createdTimestamp > u.last) u.last = m.createdTimestamp;
               }
               if (job.scanned > MAX_SCAN) job.truncated = job.truncated ?? 'scan';
               before = batch.last().id; if (old || batch.size < 100) break;
@@ -60,6 +60,7 @@ export function startSpeakers(guild, { channelIds, from, to, by = null, targets 
     } catch (e) { console.warn('[auditlog] 発言した人の一覧に失敗:', e.message); job.status = 'error'; job.error = e.message; }
     finally {
       job.finishedAt = Date.now();
+      job.timeline.sort((a, b) => b.at - a.at);
       for (const u of job.users.values()) u.msgs.sort((a, b) => b.at - a.at); // 新しい順
       const t = setTimeout(() => { if (jobs.get(g) === job) jobs.delete(g); }, KEEP_MS); t.unref?.();
     }
