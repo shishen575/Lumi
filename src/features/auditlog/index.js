@@ -175,6 +175,13 @@ export function excludedIds(guild) {
 const EXPORT_MAX = 20000;
 /** 人の名前: 「表示名(@ユーザー名)」。名前がなく、ユーザー名だけのときは、だれか分かるように、IDも出す */
 export const whoLabel = (m, id) => { const un = m.user?.username; return !un ? m.displayName : m.displayName === un ? `@${un}(ID: ${id})` : `${m.displayName}(@${un})`; };
+/** 全員を読み込んだ結果に、いない人は、BOTが止まっている間に抜けた人。覚えている分から、消す(消さないと、名前が残る) */
+export function sweepLeft(guild, present) {
+  let n = 0; for (const id of [...guild.members.cache.keys()]) if (!present.has(id)) { guild.members.cache.delete(id); n++; }
+  if (n) console.log(`[auditlog] ${guild.name ?? guild.id}: サーバーに居ない人を ${n}人、覚えている分から消しました`);
+  return n;
+}
+const gone = new Set(); // サーバーに居ないと分かった人(サーバー:人)
 const fullAt = new Map(); // サーバーの、メンバー全員を読み込んだ時刻(10分に1回まで)
 const freshAt = new Map(); // 名前を取り直した時刻(サーバー:人)
 const fmtJst = (t) => new Date(Number(t) + 9 * 3600_000).toISOString().replace('T', ' ').slice(0, 19);
@@ -274,7 +281,10 @@ export default {
     // ---- ロールを持っている人の一覧 ----
     const membersOf = async (g, roleId) => {
       const role = g.roles.cache.get(roleId); if (!role) return null;
-      if (Date.now() - (fullAt.get(g.id) ?? 0) > 600_000) { try { await g.members.fetch(); fullAt.set(g.id, Date.now()); } catch { /* 読み込めなければ、覚えている分だけ */ } } // 全員を読み込む(覚えているのが、一部だけのことがあるため)
+      let present = null; // いま、サーバーに居る人(全員を読み込めたとき)
+      if (Date.now() - (fullAt.get(g.id) ?? 0) > 600_000) {
+        try { present = await g.members.fetch(); fullAt.set(g.id, Date.now()); sweepLeft(g, present); } catch { /* 読み込めなければ、覚えている分だけ */ } // 全員を読み込む(覚えているのが、一部だけのことがあるため)
+      }
       let got = new Map();
       try { got = new Map(db.prepare("SELECT user_id, MIN(at) at FROM role_log WHERE guild_id=? AND role_id=? AND action='add' GROUP BY user_id").all(g.id, roleId).map((x) => [x.user_id, x.at])); } catch { /* 記録が無ければ、空 */ }
       const list = (roleId === g.id ? [...g.members.cache.values()] : [...role.members.values()]).map((m) => ({ id: m.id, name: whoLabel(m, m.id), bot: !!m.user?.bot, joinedAt: m.joinedTimestamp ?? null, obtainedAt: got.get(m.id) ?? null }));
@@ -307,10 +317,18 @@ export default {
     };
     const withNames = async (g, rows, { force = false } = {}) => {
       // 名前を、最新にする: BOTが覚えている名前は、本人が名前を変えても、古いままのことがある。そこで、一覧に出る人は、Discordから取り直す(同じ人は、10分に1回まで)
-      const ids = [...new Set(rows.flatMap((r) => [r.actor_id, r.target_id]).filter((u) => u && /^\d+$/.test(u)))].filter((u) => force || !g.members.cache.has(u) || Date.now() - (freshAt.get(`${g.id}:${u}`) ?? 0) > 600_000); // force: 「更新」ボタンのとき
-      for (let k = 0; k < ids.length; k += 100) { try { await g.members.fetch({ user: ids.slice(k, k + 100) }); for (const u of ids.slice(k, k + 100)) freshAt.set(`${g.id}:${u}`, Date.now()); } catch { /* 取れない人は、古い名前かIDのまま */ } }
+      // 対象が「人」の記録だけ、対象も人として探す(ロール・チャンネルの記録の対象は、ロール・チャンネルのID)
+      const userTarget = (r) => r.cat === 'member' || r.action === A.MemberRoleUpdate || r.action === A.MessageDelete;
+      const ids = [...new Set(rows.flatMap((r) => [r.actor_id, userTarget(r) ? r.target_id : null]).filter((u) => u && /^\d+$/.test(u)))].filter((u) => force || Date.now() - (freshAt.get(`${g.id}:${u}`) ?? 0) > 600_000); // force: 「更新」ボタンのとき
+      for (let k = 0; k < ids.length; k += 100) {
+        const chunk = ids.slice(k, k + 100);
+        try {
+          const found = await g.members.fetch({ user: chunk });
+          for (const u of chunk) { freshAt.set(`${g.id}:${u}`, Date.now()); if (found.has(u)) gone.delete(`${g.id}:${u}`); else { g.members.cache.delete(u); gone.add(`${g.id}:${u}`); } } // 見つからない人は、サーバーから抜けた人
+        } catch { /* 取れなかったときは、抜けたとは、決めない */ }
+      }
       // メンバーは「表示名(@ユーザー名)」。ニックネームも表示名もないときは「@ユーザー名」(名前ではなく、アカウントのIDだと分かるように)
-      const nm = (u) => { if (!u) return null; const m = g.members.cache.get(u); return m ? whoLabel(m, u) : g.roles.cache.get(u)?.name ?? g.channels.cache.get(u)?.name ?? null; };
+      const nm = (u, isUser = true) => { if (!u) return null; const m = isUser ? g.members.cache.get(u) : null; return m ? whoLabel(m, u) : g.roles.cache.get(u)?.name ?? g.channels.cache.get(u)?.name ?? (isUser && gone.has(`${g.id}:${u}`) ? `(サーバーから抜けた人)ID: ${u}` : null); };
       // ロールの付与・剥奪で、内容が空のとき: Lumi が記録している、ロールの付け外し(role_log)から、同じ人・近い時刻のものを探す
       const roleFill = (r) => {
         if (r.action !== A.MemberRoleUpdate || (r.detail && r.detail !== '{}') || !r.target_id) return r.detail; // 「{}」は、内容が、何もなかった記録
@@ -320,7 +338,7 @@ export default {
           return parts.length ? JSON.stringify({ t: parts.join(' / ') }) : '(内容を取得できませんでした)';
         } catch { return '(内容を取得できませんでした)'; }
       };
-      return rows.map((r) => ({ ...r, detail: renderDetail(g, roleFill(r)), label: ACTION_LABEL[r.action] ?? '操作', catLabel: CATS[r.cat], actor: nm(r.actor_id), target: nm(r.target_id), channel: r.channel_id ? g.channels.cache.get(r.channel_id)?.name ?? null : null }));
+      return rows.map((r) => ({ ...r, detail: renderDetail(g, roleFill(r)), label: ACTION_LABEL[r.action] ?? '操作', catLabel: CATS[r.cat], actor: nm(r.actor_id), target: nm(r.target_id, userTarget(r)), channel: r.channel_id ? g.channels.cache.get(r.channel_id)?.name ?? null : null }));
     };
     router.get('/list', async (req, res) => {
       if (!guard(req, res)) return;
