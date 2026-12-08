@@ -85,7 +85,13 @@ export function fmtChange(guild, [k, o, n]) {
 /** 保存した内容を、表示用の文にする(古い記録の、ただの文は、そのまま) */
 export function renderDetail(guild, detail) {
   if (!detail) return '';
-  if (detail[0] !== '{') return detail;
+  if (detail[0] !== '{') { // 古い記録(ただの文): 「key: 前 → 後」の形の部分を、いまと同じ表記に直す
+    return detail.split(' / ').map((part) => {
+      const m = /^([a-z][a-z0-9_]*): (.*)$/s.exec(part); if (!m) return part;
+      const [k, v] = [m[1], m[2]], i = v.indexOf(' → ');
+      return fmtChange(guild, i >= 0 ? [k, v.slice(0, i), v.slice(i + 3)] : [k, null, v]);
+    }).join(' / ');
+  }
   try {
     const d = JSON.parse(detail), out = [];
     if (d.w) out.push(`対象: ${guild?.roles?.cache?.get(d.w)?.name ?? guild?.members?.cache?.get(d.w)?.displayName ?? d.w}`);
