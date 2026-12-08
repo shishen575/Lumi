@@ -232,7 +232,9 @@ export default {
     const withNames = async (g, rows) => {
       const ids = [...new Set(rows.flatMap((r) => [r.actor_id, r.target_id]).filter((u) => u && /^\d+$/.test(u)))].filter((u) => !g.members.cache.has(u));
       for (let k = 0; k < ids.length; k += 100) { try { await g.members.fetch({ user: ids.slice(k, k + 100) }); } catch { /* 取れない人は、IDのまま */ } }
-      const nm = (u) => (u ? g.members.cache.get(u)?.displayName ?? g.roles.cache.get(u)?.name ?? g.channels.cache.get(u)?.name ?? null : null);
+      // メンバーは「表示名(@ユーザー名)」。ニックネームも表示名もないときは「@ユーザー名」(名前ではなく、アカウントのIDだと分かるように)
+      const who = (m) => { const un = m.user?.username; return !un ? m.displayName : m.displayName === un ? `@${un}` : `${m.displayName}(@${un})`; };
+      const nm = (u) => { if (!u) return null; const m = g.members.cache.get(u); return m ? who(m) : g.roles.cache.get(u)?.name ?? g.channels.cache.get(u)?.name ?? null; };
       return rows.map((r) => ({ ...r, detail: renderDetail(g, r.detail), label: ACTION_LABEL[r.action] ?? '操作', catLabel: CATS[r.cat], actor: nm(r.actor_id), target: nm(r.target_id), channel: r.channel_id ? g.channels.cache.get(r.channel_id)?.name ?? null : null }));
     };
     router.get('/list', async (req, res) => {
