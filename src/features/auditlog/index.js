@@ -58,7 +58,8 @@ const PERM_JA = {
   CreateEvents: 'イベントの作成', UseExternalSounds: '外部のサウンドを使う', SendVoiceMessages: 'ボイスメッセージを送信', SendPolls: '投票を作成', UseExternalApps: '外部のアプリを使う',
   SetVoiceChannelStatus: 'ボイスチャンネルのステータスを設定', PinMessages: 'メッセージのピン留め', BypassSlowmode: '低速モードの影響を受けない',
 };
-const FLAG_NAMES = Object.entries(PermissionFlagsBits).map(([name, bit]) => [name, bit]);
+// 同じ権限に、別名がある(ManageEmojisAndStickers と ManageGuildExpressions など)ので、同じ数字は、1つだけ残す(日本語名があるほうを選ぶ)
+const FLAG_NAMES = [...Object.entries(PermissionFlagsBits).reduce((m, [name, bit]) => { if (!m.has(bit) || (!(m.get(bit) in PERM_JA) && name in PERM_JA)) m.set(bit, name); return m; }, new Map())].map(([bit, name]) => [name, bit]);
 /** 権限の数字(ビット)を、日本語の名前の一覧にする */
 export const permNames = (bits) => { try { const v = BigInt(bits); return FLAG_NAMES.filter(([, b]) => (v & b) === b).map(([n]) => PERM_JA[n] ?? n); } catch { return []; } };
 const list = (a) => (a.length ? a.join('、') : 'なし');
