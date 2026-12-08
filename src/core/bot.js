@@ -7,6 +7,7 @@ export function createClient() {
     GatewayIntentBits.GuildMessages,
     GatewayIntentBits.GuildMessageReactions,
     GatewayIntentBits.GuildVoiceStates,
+    GatewayIntentBits.GuildModeration, // 監査ログが作られたときのイベント(特権ではない)。ロール・メンバー・チャンネルなどの記録に使う
   ];
   // メッセージの本文を読む特権インテント。Developer Portal で「MESSAGE CONTENT INTENT」を先にONにして、
   // 環境変数 MESSAGE_CONTENT_INTENT=1 を設定したときだけ有効にする(ONにしていないのに要求すると、BOTが起動できない)

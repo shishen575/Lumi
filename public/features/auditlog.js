@@ -1,0 +1,26 @@
+// 監査ログ(ロール・メンバー・チャンネル・メッセージ削除)
+Dash.registerTab({
+  name: 'auditlog', title: '監査ログ',
+  pages: [{
+    id: 'list', title: '監査ログ', icon: 'list',
+    async render(el, { api, esc, pageHeader }) {
+      const info = await api('/info'); let cat = '', rows = [], more = false;
+      const when = (t) => new Date(t).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+      const draw = () => {
+        el.innerHTML = `${pageHeader('監査ログ', `ロール・メンバー・チャンネル・メッセージ削除を、記録しています(${info.days}日ぶん)。`)}
+          ${info.canView ? '' : '<div class="card"><p class="hint" style="color:var(--bad,#c0392b)">BOTに「監査ログを表示」の権限がないので、記録されません。</p></div>'}
+          <div class="card"><div class="acts"><select id="cat"><option value="">すべて</option>${Object.entries(info.cats).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select>
+            <span class="hint">記録 ${info.count}件${info.oldest ? ` ・ いちばん古い: ${esc(new Date(info.oldest).toLocaleDateString('ja-JP'))}` : ''}</span></div>
+            ${rows.length ? `<table><tr><th>日時</th><th>種類</th><th>実行した人</th><th>対象</th><th>内容</th></tr>${rows.map((r) => `<tr><td>${when(r.at)}</td><td>${esc(r.label)}</td><td>${esc(r.actor ?? r.actor_id ?? '—')}</td><td>${esc(r.target ?? r.target_id ?? '')}${r.channel ? ` #${esc(r.channel)}` : ''}</td><td>${esc(r.detail ?? '')}${r.reason ? `<br><span class="mut">理由: ${esc(r.reason)}</span>` : ''}</td></tr>`).join('')}</table>` : '<p class="hint">まだ、記録がありません。(この機能を入れてから起きた操作が、記録されます)</p>'}
+            ${more ? '<div class="acts" style="margin-top:10px"><button class="btn" id="more" type="button">もっと見る</button></div>' : ''}</div>`;
+        const sel = el.querySelector('#cat'); sel.value = cat; sel.onchange = () => { cat = sel.value; rows = []; load(); };
+        el.querySelector('#more')?.addEventListener('click', () => load(true));
+      };
+      const load = async (append = false) => {
+        const last = rows.at(-1), q = new URLSearchParams({ limit: '50', ...(cat ? { cat } : {}), ...(append && last ? { before_at: last.at, before_id: last.id } : {}) });
+        const r = await api(`/list?${q}`); rows = append ? rows.concat(r.rows) : r.rows; more = r.hasMore; draw();
+      };
+      await load();
+    },
+  }],
+});
