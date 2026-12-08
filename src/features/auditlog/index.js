@@ -290,9 +290,11 @@ export default {
       }
       let got = new Map();
       try { got = new Map(db.prepare("SELECT user_id, MIN(at) at FROM role_log WHERE guild_id=? AND role_id=? AND action='add' GROUP BY user_id").all(g.id, roleId).map((x) => [x.user_id, x.at])); } catch { /* 記録が無ければ、空 */ }
-      const list = (roleId === g.id ? [...g.members.cache.values()] : [...role.members.values()]).map((m) => ({ id: m.id, name: whoLabel(m, m.id), bot: !!m.user?.bot, joinedAt: m.joinedTimestamp ?? null, obtainedAt: got.get(m.id) ?? null }));
+      // @everyone(全員)のときは、ロールが1つもない人(@everyone だけの人)を、除く
+      const base = roleId === g.id ? [...g.members.cache.values()].filter((m) => m.roles.cache.size > 1) : [...role.members.values()];
+      const list = base.map((m) => ({ id: m.id, name: whoLabel(m, m.id), bot: !!m.user?.bot, joinedAt: m.joinedTimestamp ?? null, obtainedAt: got.get(m.id) ?? null, roles: [...m.roles.cache.values()].filter((r) => r.id !== g.id).sort((a, b) => b.position - a.position).map((r) => r.name) }));
       list.sort((a, b) => a.name.localeCompare(b.name, 'ja'));
-      return { role: { id: role.id, name: roleId === g.id ? '@everyone(全員)' : role.name }, members: list };
+      return { role: { id: role.id, name: roleId === g.id ? '@everyone(ロールのある人だけ)' : role.name }, members: list };
     };
     router.get('/roles/:id/members', async (req, res) => {
       if (!guard(req, res)) return;
@@ -302,10 +304,10 @@ export default {
     router.get('/roles/:id/members.csv', async (req, res) => {
       if (!guard(req, res)) return;
       const r = await membersOf(req.guild, String(req.params.id)); if (!r) return res.status(404).json({ error: 'そのロールは、ありません' });
-      const rows = r.members.map((m) => [m.name, m.id, m.bot ? 'BOT' : '', m.joinedAt ? fmtJst(m.joinedAt) : '', m.obtainedAt ? fmtJst(m.obtainedAt) : '']);
+      const rows = r.members.map((m) => [m.name, m.id, m.bot ? 'BOT' : '', m.joinedAt ? fmtJst(m.joinedAt) : '', m.obtainedAt ? fmtJst(m.obtainedAt) : '', m.roles.join(' / ')]);
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="role-${req.params.id}.csv"`);
-      res.send('\uFEFF' + [['名前', 'ID', 'BOT', 'サーバーに入った日時(日本時間)', 'ロールを取った日時(日本時間・Lumiの記録)'], ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n');
+      res.send('\uFEFF' + [['名前', 'ID', 'BOT', 'サーバーに入った日時(日本時間)', 'ロールを取った日時(日本時間・Lumiの記録)', '持っているロール(位の高い順)'], ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n');
     });
     // ---- ある人が、どのロールを持っているか ----
     router.get('/member-roles', async (req, res) => {
