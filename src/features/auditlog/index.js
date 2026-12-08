@@ -1,5 +1,5 @@
 import { Events, AuditLogEvent as A, PermissionFlagsBits } from 'discord.js';
-import { db, migrate } from '../../core/db.js';
+import { db, migrate, getKV, setKV } from '../../core/db.js';
 import { canEditAccess } from '../../core/access.js';
 
 /**
@@ -64,12 +64,45 @@ export function listEntries(guildId, { cat = null, limit = 50, beforeAt = null, 
   return { rows: rows.slice(0, lim), hasMore: rows.length > lim };
 }
 
+/** 過去の分を、Discord の監査ログから、取り込む(Discord が持っているのは、45日まで)。裏で動く */
+const importing = new Set();
+export const importState = (g) => getKV(g, 'auditlog_import', null);
+export const isImporting = (g) => importing.has(g);
+export async function importPast(guild, { fetchPage = (opts) => guild.fetchAuditLogs(opts) } = {}) {
+  const g = guild.id; if (importing.has(g)) return false;
+  importing.add(g); const st = { status: 'running', startedAt: Date.now(), scanned: 0, added: 0 }; setKV(g, 'auditlog_import', st);
+  (async () => {
+    const limitAt = Date.now() - DAYS * 86_400_000; let before = null;
+    try {
+      for (;;) {
+        const page = await fetchPage({ limit: 100, ...(before ? { before } : {}) }), arr = [...page.entries.values()];
+        if (!arr.length) break;
+        db.exec('BEGIN');
+        try { for (const e of arr) { st.scanned++; if ((e.createdTimestamp ?? 0) >= limitAt && recordEntry(g, e)) st.added++; } db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; }
+        before = arr.at(-1).id; setKV(g, 'auditlog_import', st);
+        if (arr.length < 100 || (arr.at(-1).createdTimestamp ?? 0) < limitAt) break;
+      }
+      setKV(g, 'auditlog_import', { ...st, status: 'done', finishedAt: Date.now() });
+    } catch (e) { console.warn('[auditlog] 取り込みに失敗:', e.message); setKV(g, 'auditlog_import', { ...st, status: 'error', error: e.message }); }
+    finally { importing.delete(g); }
+  })();
+  return true;
+}
+
 export default {
   name: 'auditlog',
   title: '監査ログ',
   ui: '/dashboard/features/auditlog.js',
   register({ client, router }) {
     client.on(Events.GuildAuditLogEntryCreate, (entry, guild) => { try { recordEntry(guild.id, entry); } catch (e) { console.warn('[auditlog] 記録に失敗:', e.message); } });
+    // まだ取り込んでいないサーバーは、起動のあとに、1度だけ、過去の分を取り込む(順番に、間をあけて)
+    client.once(Events.ClientReady, () => {
+      let delay = 10_000;
+      for (const guild of client.guilds.cache.values()) {
+        if (importState(guild.id)?.status === 'done' || !guild.members.me?.permissions.has(PermissionFlagsBits.ViewAuditLog)) continue;
+        setTimeout(() => importPast(guild).catch(() => {}), delay).unref?.(); delay += 15_000;
+      }
+    });
     client.once(Events.ClientReady, () => { try { const n = prune(); if (n) console.log(`[auditlog] 古い記録を ${n}件 消しました`); } catch { /* 次の機会に */ } });
     const t = setInterval(() => { try { prune(); } catch { /* 次の機会に */ } }, 6 * 3600_000); t.unref?.();
 
@@ -77,7 +110,11 @@ export default {
     router.get('/info', (req, res) => {
       if (!guard(req, res)) return;
       const g = req.guild.id, c = db.prepare('SELECT COUNT(*) n, MIN(at) oldest FROM audit_log WHERE guild_id=?').get(g);
-      res.json({ days: DAYS, count: c.n, oldest: c.oldest, cats: CATS, canView: !!req.guild.members.me?.permissions.has(PermissionFlagsBits.ViewAuditLog) });
+      const im = importState(g); res.json({ import: im ? { ...im, status: im.status === 'running' && !isImporting(g) ? 'stopped' : im.status } : null, days: DAYS, count: c.n, oldest: c.oldest, cats: CATS, canView: !!req.guild.members.me?.permissions.has(PermissionFlagsBits.ViewAuditLog) });
+    });
+    router.post('/import', (req, res) => { // 過去の分を、取り込む(運営・オーナー・管理者)
+      if (!guard(req, res)) return;
+      res.json({ started: importPast(req.guild) });
     });
     router.get('/list', async (req, res) => {
       if (!guard(req, res)) return;
