@@ -181,6 +181,27 @@ export function sweepLeft(guild, present) {
   if (n) console.log(`[auditlog] ${guild.name ?? guild.id}: サーバーに居ない人を ${n}人、覚えている分から消しました`);
   return n;
 }
+const loading = new Map(); // 全員を読み込み中のサーバー(同時に、何度も読み込まない)
+/** サーバーの全員を読み込む。まず、REST(1000人ずつ)で読む。だめなら、ゲートウェイで読む。読んだ人の Map を返す */
+export function loadAllMembers(g) {
+  if (loading.has(g.id)) return loading.get(g.id);
+  const p = (async () => {
+    try {
+      const all = new Map(); let after = '0';
+      for (let i = 0; i < 100; i++) { // 最大10万人
+        const page = await g.members.list({ limit: 1000, after, cache: true });
+        for (const [id, m] of page) all.set(id, m);
+        if (page.size < 1000) break;
+        after = [...page.keys()].reduce((a, b) => (BigInt(a) > BigInt(b) ? a : b));
+      }
+      return all;
+    } catch (e) {
+      console.warn(`[auditlog] ${g.name ?? g.id}: REST で全員を読めませんでした(${e?.message ?? e})。ゲートウェイで読み直します`);
+      return await g.members.fetch({ time: 60_000 });
+    }
+  })().finally(() => loading.delete(g.id));
+  loading.set(g.id, p); return p;
+}
 const gone = new Set(); // サーバーに居ないと分かった人(サーバー:人)
 const fullAt = new Map(); // サーバーの、メンバー全員を読み込んだ時刻(10分に1回まで)
 const freshAt = new Map(); // 名前を取り直した時刻(サーバー:人)
@@ -286,7 +307,7 @@ export default {
       const role = g.roles.cache.get(roleId); if (!role) return null;
       let present = null, stale = false; // present: いま、サーバーに居る人(全員を読み込めたとき)
       if (Date.now() - (fullAt.get(g.id) ?? 0) > 30_000) {
-        try { present = await g.members.fetch(); fullAt.set(g.id, Date.now()); sweepLeft(g, present); } catch { stale = true; } // 全員を読み込む(抜けた人を、確実に外すため)
+        try { present = await loadAllMembers(g); fullAt.set(g.id, Date.now()); sweepLeft(g, present); } catch (e) { stale = true; console.warn(`[auditlog] ${g.name ?? g.id}: 全員を読み込めませんでした(${e?.message ?? e})`); } // 全員を読み込む(抜けた人を、確実に外すため)
       }
       let got = new Map();
       try { got = new Map(db.prepare("SELECT user_id, MIN(at) at FROM role_log WHERE guild_id=? AND role_id=? AND action='add' GROUP BY user_id").all(g.id, roleId).map((x) => [x.user_id, x.at])); } catch { /* 記録が無ければ、空 */ }
