@@ -284,17 +284,17 @@ export default {
     // ---- ロールを持っている人の一覧 ----
     const membersOf = async (g, roleId) => {
       const role = g.roles.cache.get(roleId); if (!role) return null;
-      let present = null; // いま、サーバーに居る人(全員を読み込めたとき)
-      if (Date.now() - (fullAt.get(g.id) ?? 0) > 600_000) {
-        try { present = await g.members.fetch(); fullAt.set(g.id, Date.now()); sweepLeft(g, present); } catch { /* 読み込めなければ、覚えている分だけ */ } // 全員を読み込む(覚えているのが、一部だけのことがあるため)
+      let present = null, stale = false; // present: いま、サーバーに居る人(全員を読み込めたとき)
+      if (Date.now() - (fullAt.get(g.id) ?? 0) > 30_000) {
+        try { present = await g.members.fetch(); fullAt.set(g.id, Date.now()); sweepLeft(g, present); } catch { stale = true; } // 全員を読み込む(抜けた人を、確実に外すため)
       }
       let got = new Map();
       try { got = new Map(db.prepare("SELECT user_id, MIN(at) at FROM role_log WHERE guild_id=? AND role_id=? AND action='add' GROUP BY user_id").all(g.id, roleId).map((x) => [x.user_id, x.at])); } catch { /* 記録が無ければ、空 */ }
       // @everyone(全員)のときは、ロールが1つもない人(@everyone だけの人)を、除く
       const base = roleId === g.id ? [...g.members.cache.values()].filter((m) => m.roles.cache.size > 1) : [...role.members.values()];
-      const list = base.map((m) => ({ id: m.id, name: whoLabel(m, m.id), bot: !!m.user?.bot, joinedAt: m.joinedTimestamp ?? null, obtainedAt: got.get(m.id) ?? null, roles: [...m.roles.cache.values()].filter((r) => r.id !== g.id).sort((a, b) => b.position - a.position).map((r) => r.name) }));
+      const list = base.filter((m) => !present || present.has(m.id)).map((m) => ({ id: m.id, name: whoLabel(m, m.id), bot: !!m.user?.bot, joinedAt: m.joinedTimestamp ?? null, obtainedAt: got.get(m.id) ?? null, roles: [...m.roles.cache.values()].filter((r) => r.id !== g.id).sort((a, b) => b.position - a.position).map((r) => r.name) }));
       list.sort((a, b) => a.name.localeCompare(b.name, 'ja'));
-      return { role: { id: role.id, name: roleId === g.id ? '@everyone(ロールのある人だけ)' : role.name }, members: list };
+      return { role: { id: role.id, name: roleId === g.id ? '@everyone(ロールのある人だけ)' : role.name }, members: list, stale };
     };
     router.get('/roles/:id/members', async (req, res) => {
       if (!guard(req, res)) return;
