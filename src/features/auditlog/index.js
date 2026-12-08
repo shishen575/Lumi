@@ -102,12 +102,15 @@ export function renderDetail(guild, detail) {
   } catch { return detail; }
 }
 
-const ins = () => db.prepare('INSERT OR IGNORE INTO audit_log (guild_id, id, cat, action, actor_id, target_id, channel_id, detail, reason, at) VALUES (?,?,?,?,?,?,?,?,?,?)');
+const COLS = 'guild_id, id, cat, action, actor_id, target_id, channel_id, detail, reason, at';
+const ins = (replace = false) => db.prepare(replace // replace: 同じ記録が、すでにあれば、中身を、新しいもので上書きする(取り込み直し)
+  ? `INSERT INTO audit_log (${COLS}) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(guild_id, id) DO UPDATE SET cat=excluded.cat, action=excluded.action, actor_id=excluded.actor_id, target_id=excluded.target_id, channel_id=excluded.channel_id, detail=excluded.detail, reason=excluded.reason, at=excluded.at`
+  : `INSERT OR IGNORE INTO audit_log (${COLS}) VALUES (?,?,?,?,?,?,?,?,?,?)`);
 /** 1件、記録する。記録したら true */
-export function recordEntry(guildId, entry) {
+export function recordEntry(guildId, entry, { replace = false } = {}) {
   const cat = CAT_OF.get(entry.action); if (!cat) return false;
-  if (entry.action === A.MemberRoleUpdate && !(entry.changes?.length)) console.log(`[auditlog] ロールの付与・剥奪に、変更の中身がありませんでした (記録 ${entry.id})`); // 原因調べ用
-  const r = ins().run(guildId, entry.id, cat, entry.action, entry.executorId ?? null, entry.targetId ?? null, entry.extra?.channel?.id ?? null, describe(entry), entry.reason ? clip(entry.reason, 200) : null, entry.createdTimestamp ?? Date.now());
+  if (!replace && entry.action === A.MemberRoleUpdate && !(entry.changes?.length)) console.log(`[auditlog] ロールの付与・剥奪に、変更の中身がありませんでした (記録 ${entry.id})`); // 原因調べ用
+  const r = ins(replace).run(guildId, entry.id, cat, entry.action, entry.executorId ?? null, entry.targetId ?? null, entry.extra?.channel?.id ?? null, describe(entry), entry.reason ? clip(entry.reason, 200) : null, entry.createdTimestamp ?? Date.now());
   return Number(r.changes) > 0;
 }
 export const prune = (now = Date.now()) => db.prepare('DELETE FROM audit_log WHERE at < ?').run(now - DAYS * 86_400_000).changes;
@@ -133,9 +136,9 @@ export function listEntries(guildId, { cat = null, limit = 50, beforeAt = null, 
 const importing = new Set();
 export const importState = (g) => getKV(g, 'auditlog_import', null);
 export const isImporting = (g) => importing.has(g);
-export async function importPast(guild, { fetchPage = (opts) => guild.fetchAuditLogs(opts) } = {}) {
+export async function importPast(guild, { fetchPage = (opts) => guild.fetchAuditLogs(opts), replace = false } = {}) {
   const g = guild.id; if (importing.has(g)) return false;
-  importing.add(g); const st = { status: 'running', startedAt: Date.now(), scanned: 0, added: 0 }; setKV(g, 'auditlog_import', st);
+  importing.add(g); const st = { status: 'running', startedAt: Date.now(), scanned: 0, added: 0, replace }; setKV(g, 'auditlog_import', st);
   (async () => {
     const limitAt = Date.now() - DAYS * 86_400_000; let before = null;
     try {
@@ -143,7 +146,7 @@ export async function importPast(guild, { fetchPage = (opts) => guild.fetchAudit
         const page = await fetchPage({ limit: 100, ...(before ? { before } : {}) }), arr = [...page.entries.values()];
         if (!arr.length) break;
         db.exec('BEGIN');
-        try { for (const e of arr) { st.scanned++; if ((e.createdTimestamp ?? 0) >= limitAt && recordEntry(g, e)) st.added++; } db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; }
+        try { for (const e of arr) { st.scanned++; if ((e.createdTimestamp ?? 0) >= limitAt && recordEntry(g, e, { replace })) st.added++; } db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; }
         before = arr.at(-1).id; setKV(g, 'auditlog_import', st);
         if (arr.length < 100 || (arr.at(-1).createdTimestamp ?? 0) < limitAt) break;
       }
@@ -223,7 +226,7 @@ export default {
     });
     router.post('/import', (req, res) => { // 過去の分を、取り込む(運営・オーナー・管理者)
       if (!guard(req, res)) return;
-      res.json({ started: importPast(req.guild) });
+      res.json({ started: importPast(req.guild, { replace: !!req.body?.replace }) });
     });
     // 画面と、CSVで、同じ絞り込みを使う(人: 名前の一部か、ID。実行した人にも、対象の人にも、当てはまる)
     const filterOf = (g, qs) => {

@@ -25,7 +25,7 @@ Dash.registerTab({
       const dayMs = (d, add = 0) => (d ? new Date(`${d}T00:00:00+09:00`).getTime() + add * 86400000 : ''); // 日本時間の日付
       const draw = () => {
         $('#sum').textContent = `記録 ${info.count}件${info.oldest ? ` ・ いちばん古い: ${new Date(info.oldest).toLocaleDateString('ja-JP')}` : ''}${info.import?.status === 'running' ? ` ・ 取り込み中… ${info.import.scanned}件` : ''}`;
-        $('#imp').disabled = info.import?.status === 'running'; $('#imp').textContent = info.import?.status === 'running' ? `取り込み中… ${info.import.scanned}件` : '過去の分を、取り込む';
+        $('#imp').disabled = info.import?.status === 'running'; $('#imp').textContent = info.import?.status === 'running' ? `取り込み中… ${info.import.scanned}件` : info.import?.status === 'done' ? '過去の分を、取り込み直す' : '過去の分を、取り込む';
         $('#tbl').innerHTML = rows.length ? `<div style="overflow-x:auto"><table class="al-t" style="width:100%;min-width:680px"><tr><th>日時</th><th>種類</th><th>実行した人</th><th>対象</th><th>内容</th></tr>${rows.map((r) => `<tr><td style="white-space:nowrap">${when(r.at)}</td><td>${esc(r.label)}</td><td title="${esc(r.actor_id ?? '')}">${esc(r.actor ?? r.actor_id ?? '—')}</td><td title="${esc(r.target_id ?? '')}">${esc(r.target ?? r.target_id ?? '')}${r.channel ? ` #${esc(r.channel)}` : ''}</td><td>${esc(r.detail ?? '')}${r.reason ? `<br><span class="mut">理由: ${esc(r.reason)}</span>` : ''}</td></tr>`).join('')}</table></div>` : '<p class="hint">当てはまる記録は、ありません。</p>';
         $('#moreWrap').hidden = !more;
       };
@@ -47,7 +47,7 @@ Dash.registerTab({
       $('#f-user').onkeydown = (e) => { if (e.key === 'Enter') go(); };
       $('#f-clear').onclick = () => { Object.keys(F).forEach((k) => (F[k] = '')); for (const id of ['#f-cat', '#f-channel', '#f-user', '#f-from', '#f-to']) $(id).value = ''; fillActions(); apply(); };
       $('#more').onclick = () => load(true);
-      $('#imp').onclick = async () => { try { await api('/import', { method: 'POST' }); } catch (e) { return; } info.import = { status: 'running', scanned: 0 }; draw(); tick(); };
+      $('#imp').onclick = async () => { try { await api('/import', { method: 'POST', body: { replace: info.import?.status === 'done' } }); } catch (e) { return; } info.import = { status: 'running', scanned: 0 }; draw(); tick(); }; // 取り込み済みのときは、すでにある記録も、新しい中身で上書きする(取り込み直し)
       const tick = () => { clearTimeout(poll); poll = setTimeout(async () => { if (!el.isConnected) return; Object.assign(info, await api('/info')); if (info.import?.status === 'running') { draw(); tick(); } else await load(); }, 2500); };
       fillActions(); await load(); if (info.import?.status === 'running') tick();
     },
