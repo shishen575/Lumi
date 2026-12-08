@@ -9,7 +9,7 @@ Dash.registerTab({
       const when = (t) => new Date(t).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
       const actionOpts = () => { const c = el.querySelector('#f-cat')?.value ?? ''; return acts.groups.filter((g) => !c || g.cat === c).flatMap((g) => g.actions); };
       // 画面の骨組みは、1回だけ作る(入力の途中で、描き直さない)。表だけを、書き換える
-      el.innerHTML = `<style>.al-t th,.al-t td{text-align:left;vertical-align:top;padding:8px 10px}.al-t th{white-space:nowrap}.al-t td:nth-child(1),.al-t td:nth-child(2){white-space:nowrap}.al-t th:nth-child(3),.al-t th:nth-child(4){min-width:110px}.al-t td:nth-child(5){overflow-wrap:anywhere;min-width:220px}</style>${pageHeader('監査ログ', `ロール・メンバー・チャンネル・メッセージ削除を、記録しています(${info.days}日ぶん)。`)}
+      el.innerHTML = `<style>.al-t th,.al-t td{text-align:left;vertical-align:top;padding:8px 10px}.al-t th{white-space:nowrap}.al-t td:nth-child(1),.al-t td:nth-child(2){white-space:nowrap}.al-t th:nth-child(3),.al-t th:nth-child(4){min-width:110px}.al-t td:nth-child(3),.al-t td:nth-child(4){max-width:190px;overflow-wrap:anywhere}.al-t td:nth-child(5){overflow-wrap:anywhere;min-width:220px}</style>${pageHeader('監査ログ', `ロール・メンバー・チャンネル・メッセージ削除を、記録しています(${info.days}日ぶん)。`)}
         ${info.canView ? '' : '<div class="card"><p class="hint" style="color:var(--bad,#c0392b)">BOTに「監査ログを表示」の権限がないので、記録されません。</p></div>'}
         <div class="card"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;align-items:end">
           <div class="field" style="margin:0"><label class="f" for="f-cat">種類</label><select id="f-cat"><option value="">すべて</option>${Object.entries(info.cats).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select></div>

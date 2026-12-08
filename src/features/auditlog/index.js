@@ -22,7 +22,7 @@ export const CAT_OF = new Map([
 ]);
 export const ACTION_LABEL = {
   [A.RoleCreate]: 'ロールを作成', [A.RoleUpdate]: 'ロールを変更', [A.RoleDelete]: 'ロールを削除', [A.MemberRoleUpdate]: 'ロールを付与・剥奪',
-  [A.MemberKick]: 'キック', [A.MemberPrune]: '非アクティブのメンバーを削除', [A.MemberBanAdd]: 'BAN', [A.MemberBanRemove]: 'BAN解除', [A.MemberUpdate]: 'メンバーを変更(ニックネーム・タイムアウトなど)',
+  [A.MemberKick]: 'キック', [A.MemberPrune]: '非アクティブのメンバーを削除', [A.MemberBanAdd]: 'BAN', [A.MemberBanRemove]: 'BAN解除', [A.MemberUpdate]: 'メンバーを変更',
   [A.ChannelCreate]: 'チャンネルを作成', [A.ChannelUpdate]: 'チャンネルを変更', [A.ChannelDelete]: 'チャンネルを削除',
   [A.ChannelOverwriteCreate]: 'チャンネルの権限を追加', [A.ChannelOverwriteUpdate]: 'チャンネルの権限を変更', [A.ChannelOverwriteDelete]: 'チャンネルの権限を削除',
   [A.MessageDelete]: 'メッセージを削除', [A.MessageBulkDelete]: 'メッセージをまとめて削除',
