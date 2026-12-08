@@ -56,6 +56,7 @@ const PERM_JA = {
   ManageEvents: 'イベントの管理', ManageThreads: 'スレッドの管理', CreatePublicThreads: '公開スレッドを作成', CreatePrivateThreads: '非公開スレッドを作成', UseExternalStickers: '外部のスタンプを使う', SendMessagesInThreads: 'スレッドでメッセージを送信',
   UseEmbeddedActivities: 'アクティビティを使う', ModerateMembers: 'メンバーをタイムアウト', ViewCreatorMonetizationAnalytics: '収益化アナリティクスを見る', UseSoundboard: 'サウンドボードを使う', CreateGuildExpressions: '絵文字・スタンプの作成',
   CreateEvents: 'イベントの作成', UseExternalSounds: '外部のサウンドを使う', SendVoiceMessages: 'ボイスメッセージを送信', SendPolls: '投票を作成', UseExternalApps: '外部のアプリを使う',
+  SetVoiceChannelStatus: 'ボイスチャンネルのステータスを設定', PinMessages: 'メッセージのピン留め', BypassSlowmode: '低速モードの影響を受けない',
 };
 const FLAG_NAMES = Object.entries(PermissionFlagsBits).map(([name, bit]) => [name, bit]);
 /** 権限の数字(ビット)を、日本語の名前の一覧にする */
