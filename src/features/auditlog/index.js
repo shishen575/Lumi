@@ -341,10 +341,14 @@ export default {
     router.get('/speakers/export.csv', (req, res) => {
       if (!guard(req, res)) return;
       const j = speakersJob(req.guild.id); if (!j) return res.status(404).json({ error: '結果が、ありません(結果は、終わってから15分で消えます)' });
-      const rows = [...j.users.values()].sort((a, b) => b.count - a.count).map((u) => [u.name, u.id, u.bot ? 'BOT' : '', u.count, fmtJst(u.first), fmtJst(u.last), [...u.channels].join(' / ')]);
+      // 出す列を、選べる(cols=name,id,...)。選ばないときは、全部
+      const COLS = [['name', '名前', (u) => u.name], ['id', 'ID', (u) => u.id], ['bot', 'BOT', (u) => (u.bot ? 'BOT' : '')], ['count', '発言の数', (u) => u.count], ['first', '最初の発言(日本時間)', (u) => fmtJst(u.first)], ['last', '最後の発言(日本時間)', (u) => fmtJst(u.last)], ['channels', '発言したチャンネル', (u) => [...u.channels].join(' / ')]];
+      const want = String(req.query.cols ?? '').split(',').filter(Boolean), cols = COLS.filter(([k]) => !want.length || want.includes(k));
+      if (!cols.length) return res.status(400).json({ error: '出す列を、1つ以上、選んでください' });
+      const rows = [...j.users.values()].sort((a, b) => b.count - a.count).map((u) => cols.map(([, , f]) => f(u)));
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Disposition', 'attachment; filename="speakers.csv"');
-      res.send('\uFEFF' + [['名前', 'ID', 'BOT', '発言の数', '最初の発言(日本時間)', '最後の発言(日本時間)', '発言したチャンネル'], ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n');
+      res.send('\uFEFF' + [cols.map(([, h]) => h), ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n');
     });
     // ---- ロールを持っている人の一覧 ----
     const membersOf = async (g, roleId) => {
