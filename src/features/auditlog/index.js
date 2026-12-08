@@ -2,6 +2,7 @@ import { Events, GatewayIntentBits, AuditLogEvent as A, PermissionFlagsBits, Cha
 import { db, migrate, getKV, setKV } from '../../core/db.js';
 import { canEditAccess } from '../../core/access.js';
 import { startSearch, searchJob, cancelSearch, isSearching } from './msgsearch.js';
+import { startSpeakers, speakersJob, cancelSpeakers, isCounting } from './speakers.js';
 
 /**
  * 監査ログ(ロール・メンバー・チャンネル・メッセージ削除)を、SQLite に、1件ずつ記録して、ダッシュボードで見られるようにする。
@@ -250,6 +251,14 @@ export default {
       const rest = (pid) => ch.filter((c) => c.type !== ChannelType.GuildCategory && (c.parentId ?? null) === pid).sort((a, b) => a.position - b.position).map((c) => ({ id: c.id, name: c.name }));
       res.json({ selected: getExclude(req.guild.id), groups: [...cats.map((c) => ({ id: c.id, name: c.name, channels: rest(c.id) })), { id: null, name: 'カテゴリなし', channels: rest(null) }].filter((g) => g.id || g.channels.length) });
     });
+    router.get('/speakers/channels', (req, res) => {
+      if (!guard(req, res)) return;
+      const ch = [...req.guild.channels.cache.values()].filter((c) => !c.isThread?.() && c.isTextBased?.() !== false);
+      const all = [...req.guild.channels.cache.values()].filter((c) => !c.isThread?.());
+      const cats = all.filter((c) => c.type === ChannelType.GuildCategory).sort((a, b) => a.position - b.position);
+      const rest = (pid) => ch.filter((c) => c.type !== ChannelType.GuildCategory && (c.parentId ?? null) === pid).sort((a, b) => a.position - b.position).map((c) => ({ id: c.id, name: c.name }));
+      res.json({ groups: [...cats.map((c) => ({ id: c.id, name: c.name, channels: rest(c.id) })), { id: null, name: 'カテゴリなし', channels: rest(null) }].filter((g) => g.id || g.channels.length) });
+    });
     router.put('/exclude', (req, res) => {
       if (!guard(req, res)) return;
       const ids = [...new Set((Array.isArray(req.body?.ids) ? req.body.ids : []).map(String))].filter((id) => req.guild.channels.cache.has(id)).slice(0, 500);
@@ -302,6 +311,41 @@ export default {
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="messages-${j.userId}.csv"`);
       res.send('\uFEFF' + [['日時(日本時間)', 'チャンネル', '内容', '添付ファイル', '返信', 'リンク'], ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n');
+    });
+    // ---- 選んだチャンネルで、喋った人の一覧(Discordの履歴から、その場で集める。保存はしない) ----
+    const spView = (j) => (j ? { status: j.status, from: j.from, to: j.to, total: j.total, done: j.done, scanned: j.scanned, truncated: j.truncated, error: j.error, startedAt: j.startedAt, finishedAt: j.finishedAt, channels: j.channelIds.map((id) => req0(j, id)), users: [...j.users.values()].sort((a, b) => b.count - a.count).slice(0, 2000).map((u) => ({ id: u.id, name: u.name, bot: u.bot, count: u.count, first: u.first, last: u.last, channels: [...u.channels].slice(0, 20), msgs: u.msgs.slice(0, 50) })), intent: client.options.intents.has(GatewayIntentBits.MessageContent), userCount: j.users.size } : null);
+    const req0 = (j, id) => j.names?.get(id) ?? id;
+    router.get('/speakers/status', (req, res) => { if (!guard(req, res)) return; res.json({ job: spView(speakersJob(req.guild.id)) }); });
+    router.post('/speakers/start', (req, res) => {
+      if (!guard(req, res)) return;
+      const g = req.guild, b = req.body ?? {}, from = Number(b.from), to = Number(b.to), now = Date.now();
+      const ids = [...new Set((Array.isArray(b.channels) ? b.channels : []).map(String))].filter((id) => g.channels.cache.has(id)).slice(0, 200);
+      if (!ids.length) return res.status(400).json({ error: 'チャンネルを、1つ以上、選んでください' });
+      if (isCounting(g.id)) return res.status(409).json({ error: 'いま、ほかの集計を、しています。終わるまで、待つか、止めてください' });
+      if (!Number.isFinite(from) || !Number.isFinite(to) || from >= to) return res.status(400).json({ error: '期間が、正しくありません' });
+      if (to - from > 92 * 86_400_000) return res.status(400).json({ error: '期間は、最大 92日までです' });
+      console.log(`[auditlog] ${req.actor?.id ?? '?'} が、チャンネルの発言者を集計しました (${ids.length}件 / ${new Date(from).toISOString().slice(0, 10)}〜${new Date(Math.min(to, now)).toISOString().slice(0, 10)})`);
+      const job = startSpeakers(g, { channelIds: ids, from, to: Math.min(to, now), by: req.actor?.id ?? null });
+      if (job) job.names = new Map(ids.map((id) => [id, g.channels.cache.get(id)?.name ?? id]));
+      res.json({ started: !!job, job: spView(job) });
+    });
+    router.post('/speakers/cancel', (req, res) => { if (!guard(req, res)) return; res.json({ stopped: cancelSpeakers(req.guild.id) }); });
+    router.get('/speakers/messages.csv', (req, res) => {
+      if (!guard(req, res)) return;
+      const j = speakersJob(req.guild.id); if (!j) return res.status(404).json({ error: '結果が、ありません(結果は、終わってから15分で消えます)' });
+      const rows = []; for (const u of j.users.values()) for (const m of u.msgs) rows.push([m.at, fmtJst(m.at), u.name, u.id, m.channel, m.content, m.files.join(' / '), m.url]);
+      rows.sort((a, b) => b[0] - a[0]);
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', 'attachment; filename="speakers-messages.csv"');
+      res.send('\uFEFF' + [['日時(日本時間)', '名前', 'ID', 'チャンネル', '内容', '添付ファイル', 'リンク'], ...rows.map((r) => r.slice(1))].map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n');
+    });
+    router.get('/speakers/export.csv', (req, res) => {
+      if (!guard(req, res)) return;
+      const j = speakersJob(req.guild.id); if (!j) return res.status(404).json({ error: '結果が、ありません(結果は、終わってから15分で消えます)' });
+      const rows = [...j.users.values()].sort((a, b) => b.count - a.count).map((u) => [u.name, u.id, u.bot ? 'BOT' : '', u.count, fmtJst(u.first), fmtJst(u.last), [...u.channels].join(' / ')]);
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', 'attachment; filename="speakers.csv"');
+      res.send('\uFEFF' + [['名前', 'ID', 'BOT', '発言の数', '最初の発言(日本時間)', '最後の発言(日本時間)', '発言したチャンネル'], ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n');
     });
     // ---- ロールを持っている人の一覧 ----
     const membersOf = async (g, roleId) => {

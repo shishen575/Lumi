@@ -182,6 +182,44 @@ Dash.registerTab({
       const st0 = await api('/msg/status'); draw(st0); if (st0.job?.status === 'running') tick();
     },
   }, {
+    id: 'speakers', title: 'チャンネルの発言者', icon: 'list',
+    async render(el, { api, esc, pageHeader, gid }) {
+      const jst = (d, add = 0) => new Date(`${d}T00:00:00+09:00`).getTime() + add * 86400000;
+      const ymd = (ms) => new Date(ms + 9 * 3600_000).toISOString().slice(0, 10);
+      const when = (t) => new Date(t).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+      const chs = await api('/speakers/channels');
+      let poll;
+      const box = (c, bold) => `<label class="rolepick"><input type="checkbox" value="${c.id}"><span class="rolename"${bold ? ' style="font-weight:700"' : ''}>${bold ? '' : '#'}${esc(c.name)}</span></label>`;
+      el.innerHTML = `<style>.sp-t th,.sp-t td{text-align:left;vertical-align:top;padding:8px 10px}.sp-t td{overflow-wrap:anywhere}.sp-t td:nth-child(2),.sp-t td:nth-child(3),.sp-t td:nth-child(4){white-space:nowrap}</style>
+        ${pageHeader('チャンネルの発言者', '選んだチャンネルで、期間のうちに、発言した人の一覧を、Discordの履歴から集めます。結果は、終わってから15分だけ残り、そのあと消えます(データベースには、保存しません)。')}
+        <div class="card"><div id="sp-warn"></div><p class="hint">カテゴリを選ぶと、その中のチャンネルとスレッドも、集めます。人ごとに、新しい発言の内容を、50件まで見られます(内容は、全体で5000件まで)。</p>
+          ${chs.groups.map((g) => `<h3 style="margin:14px 0 6px">${g.id ? box({ id: g.id, name: g.name }, true) : esc(g.name)}</h3><div class="rolegrid">${g.channels.map((c) => box(c)).join('') || '<span class="mut">チャンネルなし</span>'}</div>`).join('')}
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;align-items:end;margin-top:16px">
+            <div class="field" style="margin:0"><label class="f" for="sp-f">から</label><input id="sp-f" type="date"></div>
+            <div class="field" style="margin:0"><label class="f" for="sp-t">まで</label><input id="sp-t" type="date"></div></div>
+          <div class="acts" style="margin-top:12px"><button class="btn sm" id="sp-go" type="button">🔍 集める</button><button class="btn ghost sm" id="sp-stop" type="button" hidden>止める</button><button class="btn ghost sm" id="sp-csv" type="button" hidden>CSVで出力</button><button class="btn ghost sm" id="sp-mcsv" type="button" hidden>内容もCSVで出力</button></div>
+          <p class="hint" id="sp-sum"></p><div id="sp-list" style="overflow-x:auto"></div></div>`;
+      const $ = (id) => el.querySelector(id);
+      $('#sp-t').value = ymd(Date.now()); $('#sp-f').value = ymd(Date.now() - 7 * 86400000);
+      const draw = (st) => {
+        const j = st.job;
+        $('#sp-stop').hidden = j?.status !== 'running'; $('#sp-csv').hidden = !j?.userCount; $('#sp-mcsv').hidden = !j?.userCount; $('#sp-go').disabled = j?.status === 'running';
+        $('#sp-warn').innerHTML = st.intent ? '' : '<p class="hint" style="color:var(--bad,#c0392b)">発言の本文を読めません(人と回数だけ出ます)。内容も見るには、環境変数 MESSAGE_CONTENT_INTENT=1 が必要です。</p>';
+        if (!j) { $('#sp-sum').textContent = ''; $('#sp-list').innerHTML = ''; return; }
+        const notes = { scan: '読むメッセージが多すぎたので、途中で止めました(期間を短くしてください)', time: '時間がかかりすぎたので、途中で止めました(期間を短くしてください)' };
+        $('#sp-sum').textContent = `${j.channels.length > 3 ? `${j.channels.slice(0, 3).join('、')} ほか` : j.channels.join('、')} ・ ${new Date(j.from).toLocaleDateString('ja-JP')} 〜 ${new Date(j.to - 1).toLocaleDateString('ja-JP')} ・ ${j.status === 'running' ? `調べています… ${j.done} / ${j.total || '?'} チャンネル(${j.scanned.toLocaleString()}件を読みました)` : j.status === 'error' ? `失敗しました: ${j.error}` : j.status === 'stopped' ? '止めました' : `${j.scanned.toLocaleString()}件を読みました`} ・ 発言した人 ${j.userCount}人${j.truncated ? ` ・ ${notes[j.truncated]}` : ''}${j.users.length < j.userCount ? ` ・ 画面には、${j.users.length}人まで(CSVには、全員)` : ''}`;
+        $('#sp-list').innerHTML = j.users.length ? `<table class="sp-t" style="width:100%;min-width:560px"><tr><th>名前</th><th>発言の数</th><th>最初の発言</th><th>最後の発言</th><th>チャンネル</th></tr>${j.users.map((u) => `<tr><td title="${esc(u.id)}">${esc(u.name)}${u.bot ? ' <span class="badge mut">BOT</span>' : ''}</td><td>${u.count}</td><td>${when(u.first)}</td><td>${when(u.last)}</td><td>${esc(u.channels.map((c) => `#${c}`).join(' '))}</td></tr><tr><td colspan="5" style="padding-top:0"><details><summary class="mut" style="cursor:pointer">内容を見る(新しい ${u.msgs.length}件まで)</summary>${u.msgs.map((m) => `<div style="margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere"><span class="mut">${when(m.at)} #${esc(m.channel)}</span> ${esc(m.content) || '<span class="mut">(本文なし)</span>'}${m.files.length ? ` <span class="mut">添付: ${esc(m.files.join(' / '))}</span>` : ''} <a href="${esc(m.url)}" target="_blank" rel="noopener">開く</a></div>`).join('') || '<span class="mut">内容は、残していません</span>'}</details></td></tr>`).join('')}</table>` : (j.status === 'running' ? '' : '<p class="hint">発言した人は、いませんでした。</p>');
+      };
+      const tick = (wait = 2000) => { clearTimeout(poll); poll = setTimeout(async () => { if (!el.isConnected) return; const st = await api('/speakers/status'); draw(st); if (st.job?.status === 'running') tick(); }, wait); };
+      $('#sp-go').onclick = async () => {
+        try { await api('/speakers/start', { method: 'POST', body: { channels: [...el.querySelectorAll('input:checked')].map((i) => i.value), from: jst($('#sp-f').value), to: jst($('#sp-t').value, 1) } }); tick(0); } catch { /* 理由は、画面の上に出る */ }
+      };
+      $('#sp-stop').onclick = async () => { await api('/speakers/cancel', { method: 'POST' }); tick(500); };
+      $('#sp-mcsv').onclick = () => { location.href = `/api/guilds/${gid}/f/auditlog/speakers/messages.csv`; };
+      $('#sp-csv').onclick = () => { location.href = `/api/guilds/${gid}/f/auditlog/speakers/export.csv`; };
+      const st0 = await api('/speakers/status'); draw(st0); if (st0.job?.status === 'running') tick();
+    },
+  }, {
     id: 'exclude', title: '除外するチャンネル', icon: 'shield',
     async render(el, { api, esc, toast, pageHeader }) {
       const r = await api('/exclude'), picked = new Set(r.selected);
