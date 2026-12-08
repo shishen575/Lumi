@@ -5,9 +5,9 @@ Dash.registerTab({
     id: 'list', title: '監査ログ', icon: 'list',
     async render(el, { api, esc, pageHeader }) {
       const [info, acts, chs] = await Promise.all([api('/info'), api('/actions'), api('/exclude')]);
-      const F = { cat: '', action: '', channel: '', user: '', from: '', to: '' }; let rows = [], more = false, timer, poll;
+      const F = { cat: '', action: '', channel: '', user: '', from: '', to: '' }; let rows = [], more = false, poll;
       const when = (t) => new Date(t).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-      const actionOpts = () => acts.groups.filter((g) => !F.cat || g.cat === F.cat).flatMap((g) => g.actions);
+      const actionOpts = () => { const c = el.querySelector('#f-cat')?.value ?? ''; return acts.groups.filter((g) => !c || g.cat === c).flatMap((g) => g.actions); };
       // 画面の骨組みは、1回だけ作る(入力の途中で、描き直さない)。表だけを、書き換える
       el.innerHTML = `<style>.al-t th,.al-t td{text-align:left;vertical-align:top;padding:8px 10px}.al-t th{white-space:nowrap}.al-t td:first-child{white-space:nowrap}</style>${pageHeader('監査ログ', `ロール・メンバー・チャンネル・メッセージ削除を、記録しています(${info.days}日ぶん)。`)}
         ${info.canView ? '' : '<div class="card"><p class="hint" style="color:var(--bad,#c0392b)">BOTに「監査ログを表示」の権限がないので、記録されません。</p></div>'}
@@ -18,7 +18,7 @@ Dash.registerTab({
           <div class="field" style="margin:0"><label class="f" for="f-user">人(名前の一部・ID)</label><input id="f-user" type="text" autocomplete="off" placeholder="例: あさごろも"></div>
           <div class="field" style="margin:0"><label class="f" for="f-from">から</label><input id="f-from" type="date"></div>
           <div class="field" style="margin:0"><label class="f" for="f-to">まで</label><input id="f-to" type="date"></div></div>
-          <div class="acts" style="margin-top:12px"><button class="btn ghost sm" id="f-clear" type="button">フィルターをクリア</button><button class="btn sm" id="imp" type="button">過去の分を、取り込む</button></div>
+          <div class="acts" style="margin-top:12px"><button class="btn sm" id="f-go" type="button">🔍 検索</button><button class="btn ghost sm" id="f-clear" type="button">フィルターをクリア</button><button class="btn sm" id="imp" type="button">過去の分を、取り込む</button></div>
           <p class="hint" id="sum"></p><div id="tbl"></div><div class="acts" id="moreWrap" style="margin-top:10px" hidden><button class="btn" id="more" type="button">もっと見る</button></div></div>`;
       const $ = (id) => el.querySelector(id);
       const fillActions = () => { $('#f-action').innerHTML = `<option value="">すべて</option>${actionOpts().map((a) => `<option value="${a.code}">${esc(a.label)}</option>`).join('')}`; $('#f-action').value = F.action; };
@@ -36,12 +36,12 @@ Dash.registerTab({
         const r = await api(`/list?${q}`); rows = append ? rows.concat(r.rows) : r.rows; more = r.hasMore; draw();
       };
       const apply = () => { rows = []; load(); };
-      $('#f-cat').onchange = (e) => { F.cat = e.target.value; if (F.action && !actionOpts().some((a) => String(a.code) === F.action)) F.action = ''; fillActions(); apply(); };
-      $('#f-action').onchange = (e) => { F.action = e.target.value; apply(); };
-      $('#f-channel').onchange = (e) => { F.channel = e.target.value; apply(); };
-      $('#f-user').oninput = (e) => { F.user = e.target.value; clearTimeout(timer); timer = setTimeout(apply, 400); };
-      $('#f-from').onchange = (e) => { F.from = e.target.value; apply(); };
-      $('#f-to').onchange = (e) => { F.to = e.target.value; apply(); };
+      // 入力しただけでは、検索しない。「検索」ボタン(または、人の欄で Enter)で、絞り込む
+      const read = () => { F.cat = $('#f-cat').value; F.action = $('#f-action').value; F.channel = $('#f-channel').value; F.user = $('#f-user').value; F.from = $('#f-from').value; F.to = $('#f-to').value; };
+      const go = () => { read(); apply(); };
+      $('#f-cat').onchange = () => { const keep = $('#f-action').value; fillActions(); if (actionOpts().some((a) => String(a.code) === keep)) $('#f-action').value = keep; };
+      $('#f-go').onclick = go;
+      $('#f-user').onkeydown = (e) => { if (e.key === 'Enter') go(); };
       $('#f-clear').onclick = () => { Object.keys(F).forEach((k) => (F[k] = '')); for (const id of ['#f-cat', '#f-channel', '#f-user', '#f-from', '#f-to']) $(id).value = ''; fillActions(); apply(); };
       $('#more').onclick = () => load(true);
       $('#imp').onclick = async () => { try { await api('/import', { method: 'POST' }); } catch (e) { return; } info.import = { status: 'running', scanned: 0 }; draw(); tick(); };
