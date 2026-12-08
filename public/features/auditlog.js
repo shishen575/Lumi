@@ -86,17 +86,19 @@ Dash.registerTab({
         <div class="card"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;align-items:end">
           <div class="field" style="margin:0"><label class="f" for="rm-r">ロール</label><select id="rm-r"><option value="">選んでください</option>${rl.roles.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></div>
           <div class="field" style="margin:0"><label class="f" for="rm-q">名前で探す</label><input id="rm-q" type="text" autocomplete="off" placeholder="名前の一部・ID"></div></div>
-          <div class="acts" style="margin-top:12px"><button class="btn ghost sm" id="rm-csv" type="button" hidden>CSVで出力</button></div>
+          <div class="acts" style="margin-top:12px"><button class="btn ghost sm" id="rm-re" type="button" hidden>🔄 更新</button><button class="btn ghost sm" id="rm-csv" type="button" hidden>CSVで出力</button></div>
           <p class="hint" id="rm-sum"></p><div id="rm-list" style="overflow-x:auto"></div></div>`;
       const $ = (id) => el.querySelector(id);
       const draw = () => {
-        if (!cur) { $('#rm-sum').textContent = ''; $('#rm-list').innerHTML = ''; $('#rm-csv').hidden = true; return; }
+        if (!cur) { $('#rm-sum').textContent = ''; $('#rm-list').innerHTML = ''; $('#rm-csv').hidden = true; $('#rm-re').hidden = true; return; }
         const q = $('#rm-q').value.trim().toLowerCase(), list = cur.members.filter((m) => !q || m.name.toLowerCase().includes(q) || m.id.includes(q));
-        $('#rm-csv').hidden = false;
+        $('#rm-csv').hidden = false; $('#rm-re').hidden = false;
         $('#rm-sum').textContent = `${cur.role.name} ・ ${cur.members.length}人${cur.stale ? '(⚠ 最新の人の一覧を読み込めませんでした。抜けた人が残っているかもしれません。もう一度開き直してください)' : ''}${q ? `(${list.length}人が、当てはまります)` : ''} ・ 「ロールを取った日」は、Lumiが記録している分だけです`;
         $('#rm-list').innerHTML = list.length ? `<table class="rm-t" style="width:100%;min-width:560px"><tr><th>名前</th><th>サーバーに入った日</th><th>ロールを取った日</th></tr>${list.map((m) => `<tr><td title="${esc(m.id)}">${esc(m.name)}${m.bot ? ' <span class="badge mut">BOT</span>' : ''}</td><td>${when(m.joinedAt)}</td><td>${when(m.obtainedAt)}</td></tr>`).join('')}</table>` : '<p class="hint">当てはまる人は、いません。</p>';
       };
-      $('#rm-r').onchange = async (e) => { cur = null; draw(); if (!e.target.value) return; $('#rm-sum').textContent = '読み込み中…'; cur = await api(`/roles/${encodeURIComponent(e.target.value)}/members`); draw(); };
+      const load = async (id) => { cur = null; draw(); if (!id) return; $('#rm-sum').textContent = '読み込み中…'; try { cur = await api(`/roles/${encodeURIComponent(id)}/members`); } catch { $('#rm-sum').textContent = ''; } draw(); };
+      $('#rm-r').onchange = (e) => load(e.target.value);
+      $('#rm-re').onclick = () => load($('#rm-r').value); // いまの状態を、読み直す
       $('#rm-q').oninput = draw;
       $('#rm-csv').onclick = () => { if (cur) location.href = `/api/guilds/${gid}/f/auditlog/roles/${encodeURIComponent(cur.role.id)}/members.csv`; };
     },
@@ -109,7 +111,7 @@ Dash.registerTab({
       el.innerHTML = `${pageHeader('人のロール', 'ある人が、どのロールを持っているかを、いまの状態で調べます。')}
         <div class="card"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;align-items:end">
           <div class="field" style="margin:0"><label class="f" for="mr-u">人(名前の一部・ID)</label><input id="mr-u" type="text" autocomplete="off" placeholder="例: あさごろも"></div>
-          <div class="acts"><button class="btn sm" id="mr-go" type="button">🔍 調べる</button></div></div>
+          <div class="acts"><button class="btn sm" id="mr-go" type="button">🔍 調べる</button><button class="btn ghost sm" id="mr-re" type="button" hidden>🔄 更新</button></div></div>
           <div id="mr-choose"></div><div id="mr-out"></div></div>`;
       const $ = (id) => el.querySelector(id);
       const show = () => {
@@ -122,15 +124,17 @@ Dash.registerTab({
           <div>${cur.roles.length ? cur.roles.map((r) => `<span style="display:inline-flex;align-items:center;gap:6px;margin:3px 6px 3px 0;padding:3px 11px;border-radius:999px;border:1px solid var(--line);font-size:13px"><i style="width:10px;height:10px;border-radius:50%;background:${r.color ?? 'var(--line)'};display:inline-block"></i>${esc(r.name)}${r.obtainedAt ? `<span class="mut"> ${esc(when(r.obtainedAt))}</span>` : ''}</span>`).join('') : '<span class="mut">ロールは、ありません</span>'}</div>`;
         $('#mr-c').onchange = (e) => { const id = e.target.value, r = has.get(id), name = rl.roles.find((x) => x.id === id)?.name; $('#mr-ans').innerHTML = !id ? '' : r ? `✅ 持っています(${esc(name)})${r.obtainedAt ? ` ・ 取った日: ${esc(when(r.obtainedAt))}` : ''}` : `❌ 持っていません(${esc(name)})`; };
       };
+      let last = '';
       const run = async (q) => {
         $('#mr-choose').innerHTML = ''; cur = null; show();
         try {
           const r = await api(`/member-roles?user=${encodeURIComponent(q)}`);
           if (r.choices) { $('#mr-choose').innerHTML = `<p class="hint" style="margin-top:10px">当てはまる人が、${r.choices.length}人以上います。選んでください。</p><div class="acts">${r.choices.map((c) => `<button class="btn ghost sm" data-id="${esc(c.id)}" type="button">${esc(c.label)}</button>`).join('')}</div>`; return; }
-          cur = r; show();
+          cur = r; last = q; $('#mr-re').hidden = false; show();
         } catch { /* 理由は、画面の上に出る */ }
       };
       $('#mr-go').onclick = () => run($('#mr-u').value.trim());
+      $('#mr-re').onclick = () => last && run(last); // 同じ人を、読み直す
       $('#mr-u').onkeydown = (e) => { if (e.key === 'Enter') run($('#mr-u').value.trim()); };
       $('#mr-choose').onclick = (e) => { const id = e.target.dataset?.id; if (id) { $('#mr-u').value = id; run(id); } };
     },
