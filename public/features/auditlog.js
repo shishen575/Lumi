@@ -76,6 +76,31 @@ Dash.registerTab({
       draw();
     },
   }, {
+    id: 'rolemembers', title: 'ロールの人', icon: 'list',
+    async render(el, { api, esc, pageHeader, gid }) {
+      const rl = await api('/roles');
+      const when = (t) => (t ? new Date(t).toLocaleDateString('ja-JP') : '—');
+      let cur = null;
+      el.innerHTML = `<style>.rm-t th,.rm-t td{text-align:left;vertical-align:top;padding:8px 10px}.rm-t td{overflow-wrap:anywhere}</style>
+        ${pageHeader('ロールの人', 'ロールを持っている人の一覧を見られます。')}
+        <div class="card"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;align-items:end">
+          <div class="field" style="margin:0"><label class="f" for="rm-r">ロール</label><select id="rm-r"><option value="">選んでください</option>${rl.roles.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></div>
+          <div class="field" style="margin:0"><label class="f" for="rm-q">名前で探す</label><input id="rm-q" type="text" autocomplete="off" placeholder="名前の一部・ID"></div></div>
+          <div class="acts" style="margin-top:12px"><button class="btn ghost sm" id="rm-csv" type="button" hidden>CSVで出力</button></div>
+          <p class="hint" id="rm-sum"></p><div id="rm-list" style="overflow-x:auto"></div></div>`;
+      const $ = (id) => el.querySelector(id);
+      const draw = () => {
+        if (!cur) { $('#rm-sum').textContent = ''; $('#rm-list').innerHTML = ''; $('#rm-csv').hidden = true; return; }
+        const q = $('#rm-q').value.trim().toLowerCase(), list = cur.members.filter((m) => !q || m.name.toLowerCase().includes(q) || m.id.includes(q));
+        $('#rm-csv').hidden = false;
+        $('#rm-sum').textContent = `${cur.role.name} ・ ${cur.members.length}人${q ? `(${list.length}人が、当てはまります)` : ''} ・ 「ロールを取った日」は、Lumiが記録している分だけです`;
+        $('#rm-list').innerHTML = list.length ? `<table class="rm-t" style="width:100%;min-width:560px"><tr><th>名前</th><th>サーバーに入った日</th><th>ロールを取った日</th></tr>${list.map((m) => `<tr><td title="${esc(m.id)}">${esc(m.name)}${m.bot ? ' <span class="badge mut">BOT</span>' : ''}</td><td>${when(m.joinedAt)}</td><td>${when(m.obtainedAt)}</td></tr>`).join('')}</table>` : '<p class="hint">当てはまる人は、いません。</p>';
+      };
+      $('#rm-r').onchange = async (e) => { cur = null; draw(); if (!e.target.value) return; $('#rm-sum').textContent = '読み込み中…'; cur = await api(`/roles/${encodeURIComponent(e.target.value)}/members`); draw(); };
+      $('#rm-q').oninput = draw;
+      $('#rm-csv').onclick = () => { if (cur) location.href = `/api/guilds/${gid}/f/auditlog/roles/${encodeURIComponent(cur.role.id)}/members.csv`; };
+    },
+  }, {
     id: 'messages', title: '発言の検索', icon: 'list',
     async render(el, { api, esc, toast, pageHeader, gid }) {
       const jst = (d, add = 0) => new Date(`${d}T00:00:00+09:00`).getTime() + add * 86400000; // 日本時間の日付

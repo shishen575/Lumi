@@ -173,6 +173,9 @@ export function excludedIds(guild) {
 }
 
 const EXPORT_MAX = 20000;
+/** 人の名前: 「表示名(@ユーザー名)」。名前がなく、ユーザー名だけのときは、だれか分かるように、IDも出す */
+export const whoLabel = (m, id) => { const un = m.user?.username; return !un ? m.displayName : m.displayName === un ? `@${un}(ID: ${id})` : `${m.displayName}(@${un})`; };
+const fullAt = new Map(); // サーバーの、メンバー全員を読み込んだ時刻(10分に1回まで)
 const freshAt = new Map(); // 名前を取り直した時刻(サーバー:人)
 const fmtJst = (t) => new Date(Number(t) + 9 * 3600_000).toISOString().replace('T', ' ').slice(0, 19);
 /** CSVの1つのセル。「=」「+」「-」「@」で始まる文字は、表計算ソフトで、式として動かないように、先頭に ' を付ける */
@@ -268,6 +271,29 @@ export default {
       res.setHeader('Content-Disposition', `attachment; filename="messages-${j.userId}.csv"`);
       res.send('\uFEFF' + [['日時(日本時間)', 'チャンネル', '内容', '添付ファイル', '返信', 'リンク'], ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n');
     });
+    // ---- ロールを持っている人の一覧 ----
+    const membersOf = async (g, roleId) => {
+      const role = g.roles.cache.get(roleId); if (!role) return null;
+      if (Date.now() - (fullAt.get(g.id) ?? 0) > 600_000) { try { await g.members.fetch(); fullAt.set(g.id, Date.now()); } catch { /* 読み込めなければ、覚えている分だけ */ } } // 全員を読み込む(覚えているのが、一部だけのことがあるため)
+      let got = new Map();
+      try { got = new Map(db.prepare("SELECT user_id, MIN(at) at FROM role_log WHERE guild_id=? AND role_id=? AND action='add' GROUP BY user_id").all(g.id, roleId).map((x) => [x.user_id, x.at])); } catch { /* 記録が無ければ、空 */ }
+      const list = (roleId === g.id ? [...g.members.cache.values()] : [...role.members.values()]).map((m) => ({ id: m.id, name: whoLabel(m, m.id), bot: !!m.user?.bot, joinedAt: m.joinedTimestamp ?? null, obtainedAt: got.get(m.id) ?? null }));
+      list.sort((a, b) => a.name.localeCompare(b.name, 'ja'));
+      return { role: { id: role.id, name: roleId === g.id ? '@everyone(全員)' : role.name }, members: list };
+    };
+    router.get('/roles/:id/members', async (req, res) => {
+      if (!guard(req, res)) return;
+      const r = await membersOf(req.guild, String(req.params.id)); if (!r) return res.status(404).json({ error: 'そのロールは、ありません' });
+      res.json(r);
+    });
+    router.get('/roles/:id/members.csv', async (req, res) => {
+      if (!guard(req, res)) return;
+      const r = await membersOf(req.guild, String(req.params.id)); if (!r) return res.status(404).json({ error: 'そのロールは、ありません' });
+      const rows = r.members.map((m) => [m.name, m.id, m.bot ? 'BOT' : '', m.joinedAt ? fmtJst(m.joinedAt) : '', m.obtainedAt ? fmtJst(m.obtainedAt) : '']);
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="role-${req.params.id}.csv"`);
+      res.send('\uFEFF' + [['名前', 'ID', 'BOT', 'サーバーに入った日時(日本時間)', 'ロールを取った日時(日本時間・Lumiの記録)'], ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n');
+    });
     router.post('/import', (req, res) => { // 過去の分を、取り込む(運営・オーナー・管理者)
       if (!guard(req, res)) return;
       res.json({ started: importPast(req.guild, { replace: !!req.body?.replace }) });
@@ -284,8 +310,7 @@ export default {
       const ids = [...new Set(rows.flatMap((r) => [r.actor_id, r.target_id]).filter((u) => u && /^\d+$/.test(u)))].filter((u) => force || !g.members.cache.has(u) || Date.now() - (freshAt.get(`${g.id}:${u}`) ?? 0) > 600_000); // force: 「更新」ボタンのとき
       for (let k = 0; k < ids.length; k += 100) { try { await g.members.fetch({ user: ids.slice(k, k + 100) }); for (const u of ids.slice(k, k + 100)) freshAt.set(`${g.id}:${u}`, Date.now()); } catch { /* 取れない人は、古い名前かIDのまま */ } }
       // メンバーは「表示名(@ユーザー名)」。ニックネームも表示名もないときは「@ユーザー名」(名前ではなく、アカウントのIDだと分かるように)
-      const who = (m, id) => { const un = m.user?.username; return !un ? m.displayName : m.displayName === un ? `@${un}(ID: ${id})` : `${m.displayName}(@${un})`; }; // 名前がなく、ユーザー名だけのときは、だれか分かるように、IDも出す
-      const nm = (u) => { if (!u) return null; const m = g.members.cache.get(u); return m ? who(m, u) : g.roles.cache.get(u)?.name ?? g.channels.cache.get(u)?.name ?? null; };
+      const nm = (u) => { if (!u) return null; const m = g.members.cache.get(u); return m ? whoLabel(m, u) : g.roles.cache.get(u)?.name ?? g.channels.cache.get(u)?.name ?? null; };
       // ロールの付与・剥奪で、内容が空のとき: Lumi が記録している、ロールの付け外し(role_log)から、同じ人・近い時刻のものを探す
       const roleFill = (r) => {
         if (r.action !== A.MemberRoleUpdate || (r.detail && r.detail !== '{}') || !r.target_id) return r.detail; // 「{}」は、内容が、何もなかった記録
