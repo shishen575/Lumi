@@ -1,6 +1,7 @@
-import { Events, AuditLogEvent as A, PermissionFlagsBits, ChannelType } from 'discord.js';
+import { Events, GatewayIntentBits, AuditLogEvent as A, PermissionFlagsBits, ChannelType } from 'discord.js';
 import { db, migrate, getKV, setKV } from '../../core/db.js';
 import { canEditAccess } from '../../core/access.js';
+import { startSearch, searchJob, cancelSearch, isSearching } from './msgsearch.js';
 
 /**
  * 監査ログ(ロール・メンバー・チャンネル・メッセージ削除)を、SQLite に、1件ずつ記録して、ダッシュボードで見られるようにする。
@@ -233,6 +234,39 @@ export default {
         return { id: r.id, name: r.id === g.id ? '@everyone(全員)' : r.name, color: r.color ? `#${r.color.toString(16).padStart(6, '0')}` : null, members: r.id === g.id ? g.memberCount : r.members.size, managed: !!r.managed, admin: r.permissions.has(PermissionFlagsBits.Administrator), perms };
       });
       res.json({ danger: DANGER, all: Object.values(PERM_JA), roles });
+    });
+    // ---- 特定のユーザーの発言を、期間を決めて、見る(Discordの履歴から、その場で集める。保存はしない) ----
+    const jobView = (j, limit = 500) => (j ? { status: j.status, userId: j.userId, userLabel: j.userLabel, from: j.from, to: j.to, total: j.total, done: j.done, scanned: j.scanned, found: j.found, truncated: j.truncated, error: j.error, startedAt: j.startedAt, finishedAt: j.finishedAt, results: j.results.slice(0, limit), shown: Math.min(j.results.length, limit), kept: j.results.length } : null);
+    router.get('/msg/status', (req, res) => { if (!guard(req, res)) return; res.json({ intent: client.options.intents.has(GatewayIntentBits.MessageContent), job: jobView(searchJob(req.guild.id)) }); });
+    router.post('/msg/search', async (req, res) => {
+      if (!guard(req, res)) return;
+      const g = req.guild, b = req.body ?? {};
+      if (!client.options.intents.has(GatewayIntentBits.MessageContent)) return res.status(400).json({ error: '発言の本文を読めません。環境変数 MESSAGE_CONTENT_INTENT=1 を設定して(Developer Portal の「MESSAGE CONTENT INTENT」を先にオンにして)、BOTを再起動してください' });
+      if (isSearching(g.id)) return res.status(409).json({ error: 'いま、ほかの検索を、しています。終わるまで、待つか、止めてください' });
+      const q = String(b.user ?? '').trim().normalize('NFKC'), from = Number(b.from), to = Number(b.to), now = Date.now();
+      if (!q) return res.status(400).json({ error: 'ユーザー(名前の一部かID)を入れてください' });
+      if (!Number.isFinite(from) || !Number.isFinite(to) || from >= to) return res.status(400).json({ error: '期間が、正しくありません' });
+      if (to - from > 92 * 86_400_000) return res.status(400).json({ error: '期間は、最大 92日までです' });
+      let userId = null, label = '';
+      if (/^\d{15,25}$/.test(q)) { userId = q; const m = g.members.cache.get(q) ?? await g.members.fetch(q).catch(() => null); label = m ? `${m.displayName}(@${m.user.username})` : q; }
+      else {
+        const ql = q.toLowerCase(), hit = [...g.members.cache.values()].filter((m) => [m.displayName, m.user?.username, m.user?.globalName].some((n) => String(n ?? '').normalize('NFKC').toLowerCase().includes(ql)));
+        if (!hit.length) return res.status(404).json({ error: '当てはまる人が、見つかりません(抜けた人は、IDで探してください)' });
+        if (hit.length > 1) return res.json({ choices: hit.slice(0, 25).map((m) => ({ id: m.id, label: `${m.displayName}(@${m.user.username})` })), more: hit.length > 25 });
+        userId = hit[0].id; label = `${hit[0].displayName}(@${hit[0].user.username})`;
+      }
+      console.log(`[auditlog] ${req.actor?.id ?? '?'} が、発言を検索しました (対象 ${userId} / ${new Date(from).toISOString().slice(0, 10)}〜${new Date(Math.min(to, now)).toISOString().slice(0, 10)})`);
+      const job = startSearch(g, { userId, userLabel: label, from, to: Math.min(to, now), by: req.actor?.id ?? null });
+      res.json({ started: !!job, job: jobView(job) });
+    });
+    router.post('/msg/cancel', (req, res) => { if (!guard(req, res)) return; res.json({ stopped: cancelSearch(req.guild.id) }); });
+    router.get('/msg/export.csv', (req, res) => {
+      if (!guard(req, res)) return;
+      const j = searchJob(req.guild.id); if (!j) return res.status(404).json({ error: '結果が、ありません(結果は、終わってから15分で消えます)' });
+      const rows = j.results.map((r) => [fmtJst(r.at), r.channel, r.content, r.files.join(' / '), r.reply ? '返信' : '', r.url]);
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="messages-${j.userId}.csv"`);
+      res.send('\uFEFF' + [['日時(日本時間)', 'チャンネル', '内容', '添付ファイル', '返信', 'リンク'], ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n');
     });
     router.post('/import', (req, res) => { // 過去の分を、取り込む(運営・オーナー・管理者)
       if (!guard(req, res)) return;

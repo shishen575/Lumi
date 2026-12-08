@@ -76,6 +76,49 @@ Dash.registerTab({
       draw();
     },
   }, {
+    id: 'messages', title: '発言の検索', icon: 'list',
+    async render(el, { api, esc, toast, pageHeader, gid }) {
+      const jst = (d, add = 0) => new Date(`${d}T00:00:00+09:00`).getTime() + add * 86400000; // 日本時間の日付
+      const ymd = (ms) => new Date(ms + 9 * 3600_000).toISOString().slice(0, 10);
+      const when = (t) => new Date(t).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+      let poll;
+      el.innerHTML = `<style>.ms-t th,.ms-t td{text-align:left;vertical-align:top;padding:8px 10px}.ms-t td:nth-child(1),.ms-t td:nth-child(2){white-space:nowrap}.ms-t td:nth-child(3){overflow-wrap:anywhere;min-width:240px;white-space:pre-wrap}</style>
+        ${pageHeader('発言の検索', '特定の人の発言を、期間を決めて、全チャンネルの履歴から集めます。結果は、終わってから15分だけ残り、そのあと消えます(データベースには、保存しません)。')}
+        <div class="card"><div id="ms-warn"></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;align-items:end">
+          <div class="field" style="margin:0"><label class="f" for="ms-u">人(名前の一部・ID)</label><input id="ms-u" type="text" autocomplete="off" placeholder="例: あさごろも"></div>
+          <div class="field" style="margin:0"><label class="f" for="ms-f">から</label><input id="ms-f" type="date"></div>
+          <div class="field" style="margin:0"><label class="f" for="ms-t">まで</label><input id="ms-t" type="date"></div></div>
+          <div id="ms-choose"></div>
+          <div class="acts" style="margin-top:12px"><button class="btn sm" id="ms-go" type="button">🔍 検索</button><button class="btn ghost sm" id="ms-stop" type="button" hidden>止める</button><button class="btn ghost sm" id="ms-csv" type="button" hidden>CSVで出力</button></div>
+          <p class="hint" id="ms-sum"></p><div id="ms-list" style="overflow-x:auto"></div></div>`;
+      const $ = (id) => el.querySelector(id);
+      $('#ms-t').value = ymd(Date.now()); $('#ms-f').value = ymd(Date.now() - 7 * 86400000);
+      const run = async (userText) => {
+        $('#ms-choose').innerHTML = '';
+        try {
+          const r = await api('/msg/search', { method: 'POST', body: { user: userText, from: jst($('#ms-f').value), to: jst($('#ms-t').value, 1) } }); // 「まで」の日の終わりまで
+          if (r.choices) { $('#ms-choose').innerHTML = `<p class="hint" style="margin-top:10px">当てはまる人が、${r.choices.length}人以上います。選んでください。</p><div class="acts">${r.choices.map((c) => `<button class="btn ghost sm" data-id="${esc(c.id)}" type="button">${esc(c.label)}</button>`).join('')}</div>`; return; }
+          tick(0);
+        } catch { /* 理由は、画面の上に出る */ }
+      };
+      $('#ms-go').onclick = () => run($('#ms-u').value);
+      $('#ms-u').onkeydown = (e) => { if (e.key === 'Enter') run($('#ms-u').value); };
+      $('#ms-choose').onclick = (e) => { const id = e.target.dataset?.id; if (id) { $('#ms-u').value = id; run(id); } };
+      $('#ms-stop').onclick = async () => { await api('/msg/cancel', { method: 'POST' }); tick(500); };
+      $('#ms-csv').onclick = () => { location.href = `/api/guilds/${gid}/f/auditlog/msg/export.csv`; };
+      const draw = (st) => {
+        const j = st.job;
+        $('#ms-warn').innerHTML = st.intent ? '' : '<p class="hint" style="color:var(--bad,#c0392b)">発言の本文を読めません。環境変数 MESSAGE_CONTENT_INTENT=1 が必要です(Developer Portal の「MESSAGE CONTENT INTENT」を先にオンにします)。</p>';
+        $('#ms-stop').hidden = j?.status !== 'running'; $('#ms-csv').hidden = !j?.kept; $('#ms-go').disabled = j?.status === 'running';
+        if (!j) { $('#ms-sum').textContent = ''; $('#ms-list').innerHTML = ''; return; }
+        const notes = { results: `見つかった発言が多いので、新しい ${j.kept}件までです`, scan: '読むメッセージが多すぎたので、途中で止めました(期間を短くしてください)', time: '時間がかかりすぎたので、途中で止めました(期間を短くしてください)' };
+        $('#ms-sum').textContent = `${j.userLabel} ・ ${new Date(j.from).toLocaleDateString('ja-JP')} 〜 ${new Date(j.to - 1).toLocaleDateString('ja-JP')} ・ ${j.status === 'running' ? `調べています… ${j.done} / ${j.total || '?'} チャンネル(${j.scanned.toLocaleString()}件を読みました)` : j.status === 'error' ? `失敗しました: ${j.error}` : j.status === 'stopped' ? '止めました' : `${j.scanned.toLocaleString()}件を読みました`} ・ 発言 ${j.found}件${j.truncated ? ` ・ ${notes[j.truncated]}` : ''}${j.shown < j.kept ? ` ・ 画面には、新しい ${j.shown}件だけ(CSVには、全部)` : ''}`;
+        $('#ms-list').innerHTML = j.results.length ? `<table class="ms-t" style="width:100%;min-width:560px"><tr><th>日時</th><th>チャンネル</th><th>内容</th><th></th></tr>${j.results.map((r) => `<tr><td>${when(r.at)}</td><td>#${esc(r.channel)}</td><td>${r.reply ? '<span class="mut">(返信)</span> ' : ''}${esc(r.content) || '<span class="mut">(本文なし)</span>'}${r.files.length ? `<br><span class="mut">添付: ${esc(r.files.join(' / '))}</span>` : ''}</td><td><a href="${esc(r.url)}" target="_blank" rel="noopener">開く</a></td></tr>`).join('')}</table>` : (j.status === 'running' ? '' : '<p class="hint">当てはまる発言は、ありませんでした。</p>');
+      };
+      const tick = (wait = 2000) => { clearTimeout(poll); poll = setTimeout(async () => { if (!el.isConnected) return; const st = await api('/msg/status'); draw(st); if (st.job?.status === 'running') tick(); }, wait); };
+      const st0 = await api('/msg/status'); draw(st0); if (st0.job?.status === 'running') tick();
+    },
+  }, {
     id: 'exclude', title: '除外するチャンネル', icon: 'shield',
     async render(el, { api, esc, toast, pageHeader }) {
       const r = await api('/exclude'), picked = new Set(r.selected);
