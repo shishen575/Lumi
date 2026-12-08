@@ -1,4 +1,4 @@
-import { Events, AuditLogEvent as A, PermissionFlagsBits } from 'discord.js';
+import { Events, AuditLogEvent as A, PermissionFlagsBits, ChannelType } from 'discord.js';
 import { db, migrate, getKV, setKV } from '../../core/db.js';
 import { canEditAccess } from '../../core/access.js';
 
@@ -104,9 +104,11 @@ export function recordEntry(guildId, entry) {
 export const prune = (now = Date.now()) => db.prepare('DELETE FROM audit_log WHERE at < ?').run(now - DAYS * 86_400_000).changes;
 
 /** 一覧: カテゴリで絞り込み、新しい順。cursor は、前のページの最後の { at, id } */
-export function listEntries(guildId, { cat = null, limit = 50, beforeAt = null, beforeId = null } = {}) {
+export function listEntries(guildId, { cat = null, limit = 50, beforeAt = null, beforeId = null, exclude = [], actions = null } = {}) {
   const lim = Math.min(100, Math.max(1, Number(limit) || 50)), args = [guildId];
-  let where = 'guild_id = ?'; if (cat && CATS[cat]) { where += ' AND cat = ?'; args.push(cat); }
+  let where = 'guild_id = ?';
+  if (actions) { if (!actions.length) return { rows: [], hasMore: false }; where += ` AND action IN (${actions.map(() => '?').join(',')})`; args.push(...actions.map(Number)); } // 見る操作の種類を、選んでいるとき
+  if (exclude.length) { const q = exclude.map(() => '?').join(','); where += ` AND (channel_id IS NULL OR channel_id NOT IN (${q})) AND NOT (cat = 'channel' AND target_id IN (${q}))`; args.push(...exclude, ...exclude); } // 除外したチャンネル(メッセージ削除は、そのチャンネル。チャンネルの作成・変更などは、対象のチャンネル) if (cat && CATS[cat]) { where += ' AND cat = ?'; args.push(cat); }
   if (beforeAt != null) { where += ' AND (at < ? OR (at = ? AND id < ?))'; args.push(Number(beforeAt), Number(beforeAt), String(beforeId ?? '')); }
   const rows = db.prepare(`SELECT id, cat, action, actor_id, target_id, channel_id, detail, reason, at FROM audit_log WHERE ${where} ORDER BY at DESC, id DESC LIMIT ?`).all(...args, lim + 1);
   return { rows: rows.slice(0, lim), hasMore: rows.length > lim };
@@ -137,6 +139,20 @@ export async function importPast(guild, { fetchPage = (opts) => guild.fetchAudit
   return true;
 }
 
+/** 見る操作の種類(設定)。null なら、全部 */
+export const getActions = (g) => getKV(g, 'auditlog_actions', null);
+
+/** 除外するチャンネル(設定): カテゴリを選ぶと、その中の、チャンネルとスレッドも、除外する */
+export const getExclude = (g) => getKV(g, 'auditlog_exclude', []);
+export function excludedIds(guild) {
+  const sel = new Set(getExclude(guild.id)); if (!sel.size) return [];
+  const out = new Set(sel);
+  for (const c of guild.channels.cache.values()) {
+    if (sel.has(c.parentId) || (c.isThread?.() && sel.has(c.parent?.parentId))) out.add(c.id);
+  }
+  return [...out];
+}
+
 export default {
   name: 'auditlog',
   title: '監査ログ',
@@ -160,13 +176,37 @@ export default {
       const g = req.guild.id, c = db.prepare('SELECT COUNT(*) n, MIN(at) oldest FROM audit_log WHERE guild_id=?').get(g);
       const im = importState(g); res.json({ import: im ? { ...im, status: im.status === 'running' && !isImporting(g) ? 'stopped' : im.status } : null, days: DAYS, count: c.n, oldest: c.oldest, cats: CATS, canView: !!req.guild.members.me?.permissions.has(PermissionFlagsBits.ViewAuditLog) });
     });
+    // 除外するチャンネル: 選べるチャンネル(カテゴリごと)と、いま選んでいるもの
+    router.get('/exclude', (req, res) => {
+      if (!guard(req, res)) return;
+      const ch = [...req.guild.channels.cache.values()].filter((c) => !c.isThread?.());
+      const cats = ch.filter((c) => c.type === ChannelType.GuildCategory).sort((a, b) => a.position - b.position);
+      const rest = (pid) => ch.filter((c) => c.type !== ChannelType.GuildCategory && (c.parentId ?? null) === pid).sort((a, b) => a.position - b.position).map((c) => ({ id: c.id, name: c.name }));
+      res.json({ selected: getExclude(req.guild.id), groups: [...cats.map((c) => ({ id: c.id, name: c.name, channels: rest(c.id) })), { id: null, name: 'カテゴリなし', channels: rest(null) }].filter((g) => g.id || g.channels.length) });
+    });
+    router.put('/exclude', (req, res) => {
+      if (!guard(req, res)) return;
+      const ids = [...new Set((Array.isArray(req.body?.ids) ? req.body.ids : []).map(String))].filter((id) => req.guild.channels.cache.has(id)).slice(0, 500);
+      setKV(req.guild.id, 'auditlog_exclude', ids); res.json({ selected: ids });
+    });
+    // 見る操作の種類(ロールの作成・BANなど、ひとつずつ選べる)
+    router.get('/actions', (req, res) => {
+      if (!guard(req, res)) return;
+      const sel = getActions(req.guild.id), all = [...CAT_OF.keys()];
+      res.json({ selected: sel ?? all, groups: Object.entries(CATS).map(([cat, name]) => ({ cat, name, actions: all.filter((a) => CAT_OF.get(a) === cat).map((a) => ({ code: a, label: ACTION_LABEL[a] })) })) });
+    });
+    router.put('/actions', (req, res) => {
+      if (!guard(req, res)) return;
+      const all = [...CAT_OF.keys()], codes = [...new Set((Array.isArray(req.body?.codes) ? req.body.codes : []).map(Number))].filter((c) => CAT_OF.has(c));
+      setKV(req.guild.id, 'auditlog_actions', codes.length === all.length ? null : codes); res.json({ selected: codes });
+    });
     router.post('/import', (req, res) => { // 過去の分を、取り込む(運営・オーナー・管理者)
       if (!guard(req, res)) return;
       res.json({ started: importPast(req.guild) });
     });
     router.get('/list', async (req, res) => {
       if (!guard(req, res)) return;
-      const g = req.guild, { rows, hasMore } = listEntries(g.id, { cat: req.query.cat, limit: req.query.limit, beforeAt: req.query.before_at ?? null, beforeId: req.query.before_id ?? null });
+      const g = req.guild, { rows, hasMore } = listEntries(g.id, { exclude: excludedIds(g), actions: getActions(g.id), cat: req.query.cat, limit: req.query.limit, beforeAt: req.query.before_at ?? null, beforeId: req.query.before_id ?? null });
       const ids = [...new Set(rows.flatMap((r) => [r.actor_id, r.target_id]).filter((u) => u && /^\d+$/.test(u)))].filter((u) => !g.members.cache.has(u));
       for (let k = 0; k < ids.length; k += 100) { try { await g.members.fetch({ user: ids.slice(k, k + 100) }); } catch { /* 取れない人は、IDのまま */ } }
       const nm = (u) => (u ? g.members.cache.get(u)?.displayName ?? g.roles.cache.get(u)?.name ?? g.channels.cache.get(u)?.name ?? null : null);

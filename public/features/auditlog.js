@@ -25,5 +25,26 @@ Dash.registerTab({
       const poll = () => { clearTimeout(timer); timer = setTimeout(async () => { if (!el.isConnected) return; Object.assign(info, await api('/info')); if (info.import?.status === 'running') { poll(); draw(); } else await load(); }, 2500); };
       await load(); if (info.import?.status === 'running') poll();
     },
+  }, {
+    id: 'exclude', title: '除外するチャンネル', icon: 'shield',
+    async render(el, { api, esc, toast, pageHeader }) {
+      const r = await api('/exclude'), picked = new Set(r.selected);
+      const box = (c, bold) => `<label class="rolepick"><input type="checkbox" value="${c.id}" ${picked.has(c.id) ? 'checked' : ''}><span class="rolename"${bold ? ' style="font-weight:700"' : ''}>${bold ? '' : '#'}${esc(c.name)}</span></label>`;
+      el.innerHTML = `${pageHeader('除外するチャンネル', '選んだチャンネルの記録は、監査ログの一覧に出しません。カテゴリを選ぶと、その中のチャンネルとスレッドも、出しません。')}
+        <div class="card"><p class="hint">除外するのは、そのチャンネルでの「メッセージ削除」と、そのチャンネルの「作成・変更・削除・権限の変更」です。記録そのものは残るので、あとで外せば、また出ます。</p>
+          ${r.groups.map((g) => `<h3 style="margin:14px 0 6px">${g.id ? '' : ''}${g.id ? box({ id: g.id, name: g.name }, true) : esc(g.name)}</h3><div class="rolegrid">${g.channels.map((c) => box(c)).join('') || '<span class="mut">チャンネルなし</span>'}</div>`).join('')}
+          <div class="acts" style="margin-top:16px"><button class="btn" id="save" type="button">保存</button></div></div>`;
+      el.querySelector('#save').onclick = async () => { await api('/exclude', { method: 'PUT', body: { ids: [...el.querySelectorAll('input:checked')].map((i) => i.value) } }); toast('保存しました'); };
+    },
+  }, {
+    id: 'actions', title: '見る操作の種類', icon: 'shield',
+    async render(el, { api, esc, toast, pageHeader }) {
+      const r = await api('/actions'), picked = new Set(r.selected);
+      el.innerHTML = `${pageHeader('見る操作の種類', '一覧に出す操作を、ひとつずつ選べます。外した操作は、一覧に出しません。')}
+        <div class="card"><p class="hint">記録そのものは残るので、あとで選び直せば、また出ます。</p>
+          ${r.groups.map((g) => `<h3 style="margin:14px 0 6px">${esc(g.name)}</h3><div class="rolegrid">${g.actions.map((a) => `<label class="rolepick"><input type="checkbox" value="${a.code}" ${picked.has(a.code) ? 'checked' : ''}><span class="rolename">${esc(a.label)}</span></label>`).join('')}</div>`).join('')}
+          <div class="acts" style="margin-top:16px"><button class="btn" id="save" type="button">保存</button></div></div>`;
+      el.querySelector('#save').onclick = async () => { await api('/actions', { method: 'PUT', body: { codes: [...el.querySelectorAll('input:checked')].map((i) => Number(i.value)) } }); toast('保存しました'); };
+    },
   }],
 });
