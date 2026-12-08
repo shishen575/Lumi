@@ -197,7 +197,7 @@ Dash.registerTab({
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;align-items:end;margin-top:16px">
             <div class="field" style="margin:0"><label class="f" for="sp-f">から</label><input id="sp-f" type="date"></div>
             <div class="field" style="margin:0"><label class="f" for="sp-t">まで</label><input id="sp-t" type="date"></div></div>
-          <div class="acts" style="margin-top:12px"><button class="btn sm" id="sp-go" type="button">🔍 集める</button><button class="btn ghost sm" id="sp-stop" type="button" hidden>止める</button><button class="btn ghost sm" id="sp-csv" type="button" hidden>人の一覧をCSVで出力</button><button class="btn ghost sm" id="sp-mcsv" type="button" hidden>発言の内容をCSVで出力</button></div>
+          <div class="acts" style="margin-top:12px"><button class="btn sm" id="sp-go" type="button">🔍 集める</button><button class="btn ghost sm" id="sp-stop" type="button" hidden>止める</button><button class="btn ghost sm" id="sp-csv" type="button" hidden>人の一覧をCSVで出力</button><button class="btn ghost sm" id="sp-mcsv" type="button" hidden>発言の内容をCSVで出力</button><button class="btn sm" id="sp-acsv" type="button" hidden>期間内の全メッセージをCSVで出力</button></div>
           <div id="sp-cols" hidden style="margin-top:10px"><span class="hint">人の一覧CSVに出す列:</span> ${[['name', '名前'], ['id', 'ID'], ['bot', 'BOT'], ['count', '発言の数'], ['first', '最初の発言'], ['last', '最後の発言'], ['channels', 'チャンネル']].map(([k, n]) => `<label class="rolepick" style="display:inline-flex;margin-right:10px"><input type="checkbox" data-col="${k}" checked><span class="rolename">${n}</span></label>`).join('')}</div>
           <p class="hint" id="sp-sum"></p><div id="sp-list" style="overflow-x:auto"></div>
           <div id="sp-tl-box" hidden><h3 style="margin:18px 0 6px">発言の内容(新しい順)</h3><div class="field" style="max-width:320px"><label class="f" for="sp-q">名前・内容で絞り込む</label><input id="sp-q" type="text" autocomplete="off"></div><p class="hint" id="sp-tl-sum"></p><div id="sp-tl"></div></div></div>`;
@@ -215,7 +215,7 @@ Dash.registerTab({
       $('#sp-t').value = ymd(Date.now()); $('#sp-f').value = ymd(Date.now() - 7 * 86400000);
       const draw = (st) => {
         const j = st.job;
-        $('#sp-stop').hidden = j?.status !== 'running'; $('#sp-csv').hidden = !j?.userCount; $('#sp-cols').hidden = !j?.userCount; $('#sp-mcsv').hidden = !j?.userCount; $('#sp-go').disabled = j?.status === 'running';
+        $('#sp-stop').hidden = j?.status !== 'running'; $('#sp-csv').hidden = !j?.userCount; $('#sp-cols').hidden = !j?.userCount; $('#sp-mcsv').hidden = !j?.userCount; $('#sp-acsv').hidden = !j?.allRows; $('#sp-acsv').textContent = `期間内の全メッセージをCSVで出力(${(j?.allRows ?? 0).toLocaleString()}件)`; $('#sp-go').disabled = j?.status === 'running';
         $('#sp-warn').innerHTML = st.intent ? '' : '<p class="hint" style="color:var(--bad,#c0392b)">発言の本文を読めません(人と回数だけ出ます)。内容も見るには、環境変数 MESSAGE_CONTENT_INTENT=1 が必要です。</p>';
         lastJob = j; if (j?.status !== 'running') drawTl(); // 集めている間は、作り直さない(読みづらくなるため)
         if (!j) { $('#sp-sum').textContent = ''; $('#sp-list').innerHTML = ''; return; }
@@ -228,6 +228,7 @@ Dash.registerTab({
         try { await api('/speakers/start', { method: 'POST', body: { channels: [...el.querySelectorAll('input:checked')].map((i) => i.value), from: jst($('#sp-f').value), to: jst($('#sp-t').value, 1) } }); tick(0); } catch { /* 理由は、画面の上に出る */ }
       };
       $('#sp-stop').onclick = async () => { await api('/speakers/cancel', { method: 'POST' }); tick(500); };
+      $('#sp-acsv').onclick = () => { location.href = `/api/guilds/${gid}/f/auditlog/speakers/all.csv`; };
       $('#sp-mcsv').onclick = () => { location.href = `/api/guilds/${gid}/f/auditlog/speakers/messages.csv`; };
       $('#sp-csv').onclick = () => {
         const cols = [...el.querySelectorAll('[data-col]:checked')].map((i) => i.dataset.col);
