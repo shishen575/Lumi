@@ -1,11 +1,12 @@
 import { mountApi } from './api.js';
-import { superchatCommand } from './commands.js';
+import { superchatCommand, superchatComponent } from './commands.js';
 
 export default {
   name: 'superchat',
   title: 'スパチャ',
   ui: '/dashboard/features/superchat.js',
   commands: [superchatCommand],
-  help: '`/superchat` で、通貨のコインを添えて、メッセージを送れます(YouTubeのスパチャのように、金額で色が変わる目立つ表示になります)。コインは、相手の手持ちに入ります(手数料がかかる設定のときは、その分を引いた額)。管理者がダッシュボードの「スパチャ」でオンにしたサーバーで使えます。通貨機能のオンも必要です。',
+  components: [superchatComponent],
+  help: '`/superchat` で、通貨のコインを添えて、メッセージを送れます(相手と金額を省くと、ボタンで選ぶ画面が出ます。`public:True` で、その画面を全員に見せられます)(YouTubeのスパチャのように、金額で色が変わる目立つ表示になります)。コインは、相手の手持ちに入ります(手数料がかかる設定のときは、その分を引いた額)。管理者がダッシュボードの「スパチャ」でオンにしたサーバーで使えます。通貨機能のオンも必要です。',
   register({ router }) { mountApi(router); },
 };
