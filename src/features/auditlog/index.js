@@ -377,13 +377,12 @@ export default {
     };
     // ---- ロールで、見られるチャンネルの一覧(そのロールだけを持つ人が、見られるチャンネル) ----
     const CH_KIND = new Map([[ChannelType.GuildText, '💬 テキスト'], [ChannelType.GuildAnnouncement, '📢 アナウンス'], [ChannelType.GuildVoice, '🔊 ボイス'], [ChannelType.GuildStageVoice, '🎙️ ステージ'], [ChannelType.GuildForum, '🗂️ フォーラム'], [ChannelType.GuildMedia, '🖼️ メディア']]);
-    const channelsOf = (g, roleId) => {
-      const role = g.roles.cache.get(roleId); if (!role) return null;
-      const admin = role.permissions.has(PermissionFlagsBits.Administrator);
+    // subject: ロール(Role)か、人(GuildMember)。permissionsFor は、どちらでも使える
+    const channelsFor = (g, subject, admin, name) => {
       const all = [...g.channels.cache.values()].filter((c) => !c.isThread?.());
       const cats = all.filter((c) => c.type === ChannelType.GuildCategory).sort((a, b) => a.position - b.position);
       const row = (c) => {
-        const p = c.permissionsFor(role); if (!p?.has(PermissionFlagsBits.ViewChannel)) return null;
+        const p = c.permissionsFor(subject); if (!p?.has(PermissionFlagsBits.ViewChannel)) return null;
         const voice = c.type === ChannelType.GuildVoice || c.type === ChannelType.GuildStageVoice;
         const act = voice ? p.has(PermissionFlagsBits.Connect) : c.type === ChannelType.GuildForum || c.type === ChannelType.GuildMedia ? p.has(PermissionFlagsBits.SendMessagesInThreads) : p.has(PermissionFlagsBits.SendMessages);
         return { id: c.id, name: c.name, kind: CH_KIND.get(c.type) ?? 'その他', act, actLabel: voice ? '参加できる' : c.type === ChannelType.GuildForum || c.type === ChannelType.GuildMedia ? '投稿できる' : '書ける' };
@@ -391,12 +390,35 @@ export default {
       const rest = (pid) => all.filter((c) => c.type !== ChannelType.GuildCategory && (c.parentId ?? null) === pid).sort((a, b) => a.position - b.position).map(row).filter(Boolean);
       const groups = [...cats.map((c) => ({ id: c.id, name: c.name, channels: rest(c.id) })), { id: null, name: 'カテゴリなし', channels: rest(null) }].filter((x) => x.channels.length);
       const total = all.filter((c) => c.type !== ChannelType.GuildCategory).length;
-      return { role: { id: role.id, name: roleId === g.id ? '@everyone(全員)' : role.name }, admin, total, visible: groups.reduce((n, x) => n + x.channels.length, 0), groups };
+      return { role: { id: subject.id, name }, admin, total, visible: groups.reduce((n, x) => n + x.channels.length, 0), groups };
     };
+    const channelsOf = (g, roleId) => { const role = g.roles.cache.get(roleId); return role ? channelsFor(g, role, role.permissions.has(PermissionFlagsBits.Administrator), roleId === g.id ? '@everyone(全員)' : role.name) : null; };
     router.get('/roles/:id/channels', (req, res) => {
       if (!guard(req, res)) return;
       const r = channelsOf(req.guild, String(req.params.id)); if (!r) return res.status(404).json({ error: 'そのロールは、ありません' });
       res.json(r);
+    });
+    // 人が、見られるチャンネル(その人の、全部のロールと、個人ごとの設定を、合わせた結果)
+    const memberChannels = async (g, qq) => {
+      const q = String(qq ?? '').trim().normalize('NFKC');
+      if (!q) return { error: 'ユーザー(名前の一部かID)を入れてください', code: 400 };
+      const who = await resolveUser(g, q); if (who.error || who.choices) return who;
+      const m = g.members.cache.get(who.id) ?? await g.members.fetch(who.id).catch(() => null);
+      if (!m) return { error: 'その人は、サーバーに居ません', code: 404 };
+      const admin = g.ownerId === m.id || m.permissions.has(PermissionFlagsBits.Administrator);
+      return { ...channelsFor(g, m, admin, whoLabel(m, m.id)), owner: g.ownerId === m.id, bot: !!m.user?.bot };
+    };
+    router.get('/member-channels', async (req, res) => {
+      if (!guard(req, res)) return;
+      const r = await memberChannels(req.guild, req.query.user); if (r.error) return res.status(r.code ?? 400).json({ error: r.error }); res.json(r);
+    });
+    router.get('/member-channels.csv', async (req, res) => {
+      if (!guard(req, res)) return;
+      const r = await memberChannels(req.guild, req.query.user); if (r.error || r.choices) return res.status(r.code ?? 400).json({ error: r.error ?? '人を、1人に絞ってください' });
+      const rows = r.groups.flatMap((x) => x.channels.map((c) => [x.name, c.name, c.id, c.kind, c.act ? 'はい' : 'いいえ']));
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="member-channels-${r.role.id}.csv"`);
+      res.send('\uFEFF' + [['カテゴリ', 'チャンネル', 'ID', '種類', '書ける・投稿できる・参加できる'], ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n');
     });
     router.get('/roles/:id/channels.csv', (req, res) => {
       if (!guard(req, res)) return;
