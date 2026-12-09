@@ -36,3 +36,10 @@ export const tierOf = (s, amount) => [...s.tiers].reverse().find((t) => amount >
 export const addLog = (g, from, to, amount, fee, message) => db.prepare('INSERT INTO superchat_log (guild_id,from_id,to_id,amount,fee,message,at) VALUES (?,?,?,?,?,?,?)').run(g, from, to, amount, fee, message || null, Date.now());
 export const recentLog = (g, n = 50) => db.prepare('SELECT * FROM superchat_log WHERE guild_id=? ORDER BY id DESC LIMIT ?').all(g, n);
 export const totals = (g) => db.prepare('SELECT COUNT(*) n, COALESCE(SUM(amount),0) amount, COALESCE(SUM(fee),0) fee FROM superchat_log WHERE guild_id=?').get(g);
+
+/** ランキング: kind は 'to'(もらった額) か 'from'(送った額)。from〜to(ミリ秒。to は含まない)。金額は、送った人が払った額で数える */
+export function ranking(g, kind, from, to, limit = 20) {
+  const col = kind === 'from' ? 'from_id' : 'to_id';
+  const rows = db.prepare(`SELECT ${col} AS user_id, SUM(amount) AS total, COUNT(*) AS n FROM superchat_log WHERE guild_id=? AND at>=? AND at<? GROUP BY ${col} ORDER BY total DESC, n DESC, MIN(at) ASC`).all(g, from, to);
+  return { rows: rows.slice(0, limit), all: rows, sum: rows.reduce((a, r) => a + r.total, 0), count: rows.reduce((a, r) => a + r.n, 0) };
+}
