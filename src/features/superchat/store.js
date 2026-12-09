@@ -8,13 +8,13 @@ migrate('CREATE INDEX IF NOT EXISTS idx_superchat_log ON superchat_log (guild_id
 /** 金額の段階(YouTubeのスーパーチャットのように、金額で色が変わる)。min 以上で、いちばん大きい段階が使われる */
 export const DEFAULT_TIERS = [
   { min: 1, label: '', color: '#1e88e5' },
-  { min: 500, label: '', color: '#00bfa5' },
-  { min: 1000, label: '', color: '#7cb342' },
-  { min: 5000, label: '', color: '#fdd835' },
-  { min: 10000, label: '', color: '#fb8c00' },
-  { min: 50000, label: '', color: '#e53935' },
+  { min: 50000, label: '', color: '#00bfa5' },
+  { min: 100000, label: '', color: '#7cb342' },
+  { min: 500000, label: '', color: '#fdd835' },
+  { min: 1000000, label: '', color: '#fb8c00' },
+  { min: 5000000, label: '', color: '#e53935' },
 ];
-export const DEFAULTS = { enabled: false, channelId: null, feePct: 5, minAmount: 100, maxAmount: 1_000_000, maxMessage: 100, tiers: DEFAULT_TIERS };
+export const DEFAULTS = { enabled: false, channelId: null, feePct: 5, minAmount: 10000, maxAmount: 100_000_000, maxMessage: 100, tiers: DEFAULT_TIERS };
 
 const int = (v, lo, hi, d) => { const n = Math.floor(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 export function sanitize(b, old = DEFAULTS) {
