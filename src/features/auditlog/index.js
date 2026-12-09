@@ -375,6 +375,37 @@ export default {
       list.sort((a, b) => a.name.localeCompare(b.name, 'ja'));
       return { role: { id: role.id, name: roleId === g.id ? '@everyone(ロールのある人だけ)' : role.name }, members: list, stale, checkedCount: checked?.ids.size ?? null, checkedAt: checked?.at ?? null };
     };
+    // ---- ロールで、見られるチャンネルの一覧(そのロールだけを持つ人が、見られるチャンネル) ----
+    const CH_KIND = new Map([[ChannelType.GuildText, '💬 テキスト'], [ChannelType.GuildAnnouncement, '📢 アナウンス'], [ChannelType.GuildVoice, '🔊 ボイス'], [ChannelType.GuildStageVoice, '🎙️ ステージ'], [ChannelType.GuildForum, '🗂️ フォーラム'], [ChannelType.GuildMedia, '🖼️ メディア']]);
+    const channelsOf = (g, roleId) => {
+      const role = g.roles.cache.get(roleId); if (!role) return null;
+      const admin = role.permissions.has(PermissionFlagsBits.Administrator);
+      const all = [...g.channels.cache.values()].filter((c) => !c.isThread?.());
+      const cats = all.filter((c) => c.type === ChannelType.GuildCategory).sort((a, b) => a.position - b.position);
+      const row = (c) => {
+        const p = c.permissionsFor(role); if (!p?.has(PermissionFlagsBits.ViewChannel)) return null;
+        const voice = c.type === ChannelType.GuildVoice || c.type === ChannelType.GuildStageVoice;
+        const act = voice ? p.has(PermissionFlagsBits.Connect) : c.type === ChannelType.GuildForum || c.type === ChannelType.GuildMedia ? p.has(PermissionFlagsBits.SendMessagesInThreads) : p.has(PermissionFlagsBits.SendMessages);
+        return { id: c.id, name: c.name, kind: CH_KIND.get(c.type) ?? 'その他', act, actLabel: voice ? '参加できる' : c.type === ChannelType.GuildForum || c.type === ChannelType.GuildMedia ? '投稿できる' : '書ける' };
+      };
+      const rest = (pid) => all.filter((c) => c.type !== ChannelType.GuildCategory && (c.parentId ?? null) === pid).sort((a, b) => a.position - b.position).map(row).filter(Boolean);
+      const groups = [...cats.map((c) => ({ id: c.id, name: c.name, channels: rest(c.id) })), { id: null, name: 'カテゴリなし', channels: rest(null) }].filter((x) => x.channels.length);
+      const total = all.filter((c) => c.type !== ChannelType.GuildCategory).length;
+      return { role: { id: role.id, name: roleId === g.id ? '@everyone(全員)' : role.name }, admin, total, visible: groups.reduce((n, x) => n + x.channels.length, 0), groups };
+    };
+    router.get('/roles/:id/channels', (req, res) => {
+      if (!guard(req, res)) return;
+      const r = channelsOf(req.guild, String(req.params.id)); if (!r) return res.status(404).json({ error: 'そのロールは、ありません' });
+      res.json(r);
+    });
+    router.get('/roles/:id/channels.csv', (req, res) => {
+      if (!guard(req, res)) return;
+      const r = channelsOf(req.guild, String(req.params.id)); if (!r) return res.status(404).json({ error: 'そのロールは、ありません' });
+      const rows = r.groups.flatMap((x) => x.channels.map((c) => [x.name, c.name, c.id, c.kind, c.act ? 'はい' : 'いいえ']));
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="role-channels-${req.params.id}.csv"`);
+      res.send('\uFEFF' + [['カテゴリ', 'チャンネル', 'ID', '種類', '書ける・投稿できる・参加できる'], ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n');
+    });
     router.get('/roles/:id/members', async (req, res) => {
       if (!guard(req, res)) return;
       const r = await membersOf(req.guild, String(req.params.id)); if (!r) return res.status(404).json({ error: 'そのロールは、ありません' });

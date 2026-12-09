@@ -103,6 +103,32 @@ Dash.registerTab({
       $('#rm-csv').onclick = () => { if (cur) location.href = `/api/guilds/${gid}/f/auditlog/roles/${encodeURIComponent(cur.role.id)}/members.csv`; };
     },
   }, {
+    id: 'rolechannels', title: 'ロールで見られるチャンネル', icon: 'list',
+    async render(el, { api, esc, pageHeader, gid }) {
+      const rl = await api('/roles');
+      let cur = null;
+      el.innerHTML = `${pageHeader('ロールで見られるチャンネル', 'ロールを選ぶと、そのロールだけを持つ人が見られるチャンネルを、カテゴリごとに出します。')}
+        <div class="card"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;align-items:end">
+          <div class="field" style="margin:0"><label class="f" for="rc-r">ロール</label><select id="rc-r"><option value="">選んでください</option>${rl.roles.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></div>
+          <div class="field" style="margin:0"><label class="f" for="rc-q">チャンネル名で探す</label><input id="rc-q" type="text" autocomplete="off"></div></div>
+          <div class="acts" style="margin-top:12px"><button class="btn ghost sm" id="rc-re" type="button" hidden>🔄 更新</button><button class="btn ghost sm" id="rc-csv" type="button" hidden>CSVで出力</button></div>
+          <p class="hint" id="rc-sum"></p><div id="rc-list"></div></div>`;
+      const $ = (id) => el.querySelector(id);
+      const draw = () => {
+        $('#rc-csv').hidden = $('#rc-re').hidden = !cur;
+        if (!cur) { $('#rc-sum').textContent = ''; $('#rc-list').innerHTML = ''; return; }
+        const q = $('#rc-q').value.trim().toLowerCase();
+        $('#rc-sum').textContent = `${cur.role.name} ・ 見られるチャンネル ${cur.visible} / ${cur.total}${cur.admin ? ' ・ このロールは「管理者」の権限があるので、全部のチャンネルを見られます' : ''} ・ ロール単体の権限で調べています(個人ごとの設定や、ほかのロールは、含みません)`;
+        const groups = cur.groups.map((g) => ({ ...g, channels: g.channels.filter((c) => !q || c.name.toLowerCase().includes(q)) })).filter((g) => g.channels.length);
+        $('#rc-list').innerHTML = groups.map((g) => `<h3 style="margin:14px 0 6px">${esc(g.name)}</h3><div style="display:flex;flex-wrap:wrap;gap:6px">${g.channels.map((c) => `<span style="padding:3px 11px;border-radius:999px;border:1px solid var(--line);font-size:13px" title="${esc(c.kind)}${c.act ? '' : ' ・ 見るだけ'}">${esc(c.kind.split(' ')[0])} ${esc(c.name)}${c.act ? '' : ' <span class="mut">(見るだけ)</span>'}</span>`).join('')}</div>`).join('') || '<p class="hint">当てはまるチャンネルは、ありません。</p>';
+      };
+      const load = async (id) => { cur = null; draw(); if (!id) return; $('#rc-sum').textContent = '読み込み中…'; try { cur = await api(`/roles/${encodeURIComponent(id)}/channels`); } catch { $('#rc-sum').textContent = ''; } draw(); };
+      $('#rc-r').onchange = (e) => load(e.target.value);
+      $('#rc-re').onclick = () => load($('#rc-r').value);
+      $('#rc-q').oninput = draw;
+      $('#rc-csv').onclick = () => { if (cur) location.href = `/api/guilds/${gid}/f/auditlog/roles/${encodeURIComponent(cur.role.id)}/channels.csv`; };
+    },
+  }, {
     id: 'memberroles', title: '人のロール', icon: 'list',
     async render(el, { api, esc, pageHeader }) {
       const rl = await api('/roles');
