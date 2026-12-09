@@ -107,7 +107,7 @@ Dash.registerTab({
     async render(el, { api, esc, pageHeader, gid }) {
       const rl = await api('/roles');
       let cur = null, mode = 'role', last = '';
-      el.innerHTML = `${pageHeader('見られるチャンネル', 'ロール、または人を選ぶと、見られるチャンネルを、カテゴリごとに出します。')}
+      el.innerHTML = `${pageHeader('見られるチャンネル', 'ロール、または人を選ぶと、見られるチャンネルを、カテゴリごとに出します。チャンネルを押すと、そのチャンネルを見られるロールと人を出します。')}
         <div class="card"><div class="acts" style="margin-bottom:10px"><button class="btn sm" id="rc-m-role" type="button">ロールで調べる</button><button class="btn ghost sm" id="rc-m-user" type="button">人で調べる</button></div>
           <div id="rc-choose"></div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;align-items:end">
@@ -115,18 +115,38 @@ Dash.registerTab({
           <div class="field" style="margin:0" id="rc-user-f" hidden><label class="f" for="rc-u">人(名前の一部・ID)</label><input id="rc-u" type="text" autocomplete="off" placeholder="例: あさごろも"></div>
           <div class="field" style="margin:0"><label class="f" for="rc-q">チャンネル名で探す</label><input id="rc-q" type="text" autocomplete="off"></div></div>
           <div class="acts" style="margin-top:12px"><button class="btn ghost sm" id="rc-re" type="button" hidden>🔄 更新</button><button class="btn ghost sm" id="rc-csv" type="button" hidden>CSVで出力</button></div>
-          <p class="hint" id="rc-sum"></p><div id="rc-list"></div></div>`;
+          <p class="hint" id="rc-sum"></p><div id="rc-list"></div>
+          <div id="rc-v" style="margin-top:18px"></div></div>`;
       const $ = (id) => el.querySelector(id);
+      const showViewers = async (cid) => {
+        $('#rc-v').innerHTML = '<p class="hint">読み込み中…</p>';
+        let v; try { v = await api(`/channels/${encodeURIComponent(cid)}/viewers`); } catch { $('#rc-v').innerHTML = ''; return; }
+        const dot = (c) => `<i style="width:10px;height:10px;border-radius:50%;background:${c ?? 'var(--line)'};display:inline-block"></i>`;
+        $('#rc-v').innerHTML = `<h3 style="margin:0 0 4px">${esc(v.channel.kind.split(' ')[0])} ${esc(v.channel.name)} を見られる人</h3>
+          <p class="hint">${v.everyone ? '⚠ @everyone(全員)が見られる設定です。サーバーの全員が、見られます。' : `ロール ${v.roles.length}個 ・ 人 ${v.memberCount.toLocaleString()}人`}${v.stale ? ' ・ ⚠ 最新の人の一覧を読み込めませんでした' : ''} ・ 人は、そのチャンネルの、個人ごとの設定と、その人の全部のロールを合わせた結果です。ロールは、そのロールだけで見られるものです</p>
+          <h4 style="margin:12px 0 6px">見られるロール</h4>
+          <div style="display:flex;flex-wrap:wrap;gap:6px">${v.roles.map((r) => `<span style="display:inline-flex;align-items:center;gap:6px;padding:3px 11px;border-radius:999px;border:1px solid var(--line);font-size:13px">${dot(r.color)}${esc(r.name)}<span class="mut"> ${r.members.toLocaleString()}人</span>${r.admin ? ' <span class="badge warn">管理者</span>' : ''}</span>`).join('') || '<span class="mut">ありません</span>'}</div>
+          <h4 style="margin:14px 0 6px">見られる人</h4>
+          <div class="field" style="max-width:320px"><label class="f" for="rc-vq">名前・ロールで探す</label><input id="rc-vq" type="text" autocomplete="off"></div><p class="hint" id="rc-vs"></p><div id="rc-vl" style="overflow-x:auto"></div>`;
+        const drawM = () => {
+          const q = $('#rc-vq').value.trim().toLowerCase(), list = v.members.filter((m) => !q || m.name.toLowerCase().includes(q) || m.id.includes(q) || m.roles.some((r) => r.toLowerCase().includes(q)));
+          $('#rc-vs').textContent = `${list.length.toLocaleString()}人${v.memberCount > v.members.length ? `(画面には、${v.members.length.toLocaleString()}人まで)` : ''}`;
+          $('#rc-vl').innerHTML = list.length ? `<table style="width:100%;min-width:480px"><tr><th style="text-align:left">名前</th><th style="text-align:left">持っているロール</th></tr>${list.map((m) => `<tr><td style="vertical-align:top" title="${esc(m.id)}">${esc(m.name)}${m.bot ? ' <span class="badge mut">BOT</span>' : ''}${m.owner ? ' <span class="badge warn">持ち主</span>' : ''}</td><td style="overflow-wrap:anywhere">${esc(m.roles.join(' / ')) || '<span class="mut">なし</span>'}</td></tr>`).join('')}</table>` : '<p class="hint">当てはまる人は、いません。</p>';
+        };
+        $('#rc-vq').oninput = drawM; drawM();
+        $('#rc-v').scrollIntoView?.({ block: 'nearest' });
+      };
       const draw = () => {
         $('#rc-csv').hidden = $('#rc-re').hidden = !cur;
         if (!cur) { $('#rc-sum').textContent = ''; $('#rc-list').innerHTML = ''; return; }
         const q = $('#rc-q').value.trim().toLowerCase();
         $('#rc-sum').textContent = `${cur.role.name} ・ 見られるチャンネル ${cur.visible} / ${cur.total}${cur.admin ? ' ・ このロールは「管理者」の権限があるので、全部のチャンネルを見られます' : ''} ・ ${mode === 'role' ? 'ロール単体の権限で調べています(個人ごとの設定や、ほかのロールは、含みません)' : cur.owner ? 'サーバーの持ち主なので、全部のチャンネルを見られます' : 'この人の、全部のロールと、個人ごとの設定を、合わせた結果です'}`;
         const groups = cur.groups.map((g) => ({ ...g, channels: g.channels.filter((c) => !q || c.name.toLowerCase().includes(q)) })).filter((g) => g.channels.length);
-        $('#rc-list').innerHTML = groups.map((g) => `<h3 style="margin:14px 0 6px">${esc(g.name)}</h3><div style="display:flex;flex-wrap:wrap;gap:6px">${g.channels.map((c) => `<span style="padding:3px 11px;border-radius:999px;border:1px solid var(--line);font-size:13px" title="${esc(c.kind)}${c.act ? '' : ' ・ 見るだけ'}">${esc(c.kind.split(' ')[0])} ${esc(c.name)}${c.act ? '' : ' <span class="mut">(見るだけ)</span>'}</span>`).join('')}</div>`).join('') || '<p class="hint">当てはまるチャンネルは、ありません。</p>';
+        $('#rc-list').innerHTML = groups.map((g) => `<h3 style="margin:14px 0 6px">${esc(g.name)}</h3><div style="display:flex;flex-wrap:wrap;gap:6px">${g.channels.map((c) => `<button type="button" data-ch="${esc(c.id)}" class="btn ghost sm" style="font-weight:400" title="${esc(c.kind)}${c.act ? '' : ' ・ 見るだけ'} ・ 押すと、このチャンネルを見られる人を出します">${esc(c.kind.split(' ')[0])} ${esc(c.name)}${c.act ? '' : ' <span class="mut">(見るだけ)</span>'}</button>`).join('')}</div>`).join('') || '<p class="hint">当てはまるチャンネルは、ありません。</p>';
       };
+      $('#rc-list').onclick = (e) => { const b = e.target.closest?.('[data-ch]'); if (b) showViewers(b.dataset.ch); };
       const load = async (id) => {
-        cur = null; $('#rc-choose').innerHTML = ''; draw(); if (!id) return; $('#rc-sum').textContent = '読み込み中…';
+        cur = null; $('#rc-v').innerHTML = ''; $('#rc-choose').innerHTML = ''; draw(); if (!id) return; $('#rc-sum').textContent = '読み込み中…';
         try {
           const r = mode === 'role' ? await api(`/roles/${encodeURIComponent(id)}/channels`) : await api(`/member-channels?user=${encodeURIComponent(id)}`);
           if (r.choices) { $('#rc-sum').textContent = ''; $('#rc-choose').innerHTML = `<p class="hint">当てはまる人が、${r.choices.length}人以上います。選んでください。</p><div class="acts">${r.choices.map((c) => `<button class="btn ghost sm" data-id="${esc(c.id)}" type="button">${esc(c.label)}</button>`).join('')}</div>`; return; }

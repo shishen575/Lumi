@@ -398,6 +398,21 @@ export default {
       const r = channelsOf(req.guild, String(req.params.id)); if (!r) return res.status(404).json({ error: 'そのロールは、ありません' });
       res.json(r);
     });
+    // チャンネルを、見られるロールと、人(押したチャンネルの、見られる人たち)
+    router.get('/channels/:cid/viewers', async (req, res) => {
+      if (!guard(req, res)) return;
+      const g = req.guild, c = g.channels.cache.get(String(req.params.cid));
+      if (!c || c.isThread?.() || c.type === ChannelType.GuildCategory) return res.status(404).json({ error: 'そのチャンネルは、ありません' });
+      let stale = false;
+      if (Date.now() - (fullAt.get(g.id) ?? 0) > 30_000) { try { const present = await loadAllMembers(g); fullAt.set(g.id, Date.now()); sweepLeft(g, present); lastPresent.set(g.id, { ids: new Set(present.keys()), at: Date.now() }); } catch (e) { stale = true; console.warn(`[auditlog] ${g.name ?? g.id}: 全員を読み込めませんでした(${e?.message ?? e})`); } }
+      const V = PermissionFlagsBits.ViewChannel, voice = c.type === ChannelType.GuildVoice || c.type === ChannelType.GuildStageVoice;
+      const roles = [...g.roles.cache.values()].filter((r) => c.permissionsFor(r)?.has(V)).sort((a, b) => b.position - a.position)
+        .map((r) => ({ id: r.id, name: r.id === g.id ? '@everyone(全員)' : r.name, color: r.color ? `#${r.color.toString(16).padStart(6, '0')}` : null, admin: r.permissions.has(PermissionFlagsBits.Administrator), managed: !!r.managed, members: r.id === g.id ? g.memberCount : r.members.size }));
+      const all = [...g.members.cache.values()].filter((m) => c.permissionsFor(m)?.has(V));
+      const members = all.map((m) => ({ id: m.id, name: whoLabel(m, m.id), bot: !!m.user?.bot, owner: g.ownerId === m.id, roles: [...m.roles.cache.values()].filter((r) => r.id !== g.id).sort((a, b) => b.position - a.position).map((r) => r.name) }))
+        .sort((a, b) => a.name.localeCompare(b.name, 'ja')).slice(0, 2000);
+      res.json({ channel: { id: c.id, name: c.name, kind: CH_KIND.get(c.type) ?? 'その他', voice }, everyone: roles.some((r) => r.id === g.id), roles, members, memberCount: all.length, memberTotal: g.members.cache.size, stale });
+    });
     // 人が、見られるチャンネル(その人の、全部のロールと、個人ごとの設定を、合わせた結果)
     const memberChannels = async (g, qq) => {
       const q = String(qq ?? '').trim().normalize('NFKC');
