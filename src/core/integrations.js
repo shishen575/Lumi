@@ -12,6 +12,14 @@ export const CAPS = {
   notify: { label: 'お知らせの投稿', help: '相手のサイトからの知らせを、決めたチャンネルに投稿します(メンションは飛ばしません)', fields: [{ key: 'notifyChannel', type: 'channel', label: '投稿するチャンネル(全部まとめる先・地域が決まっていないときの先)' }, { key: 'routeMode', type: 'select', label: '送り分け', help: '相手が地域(route)を付けて送ってきたときの、宛先の決め方です', def: 'region', options: [{ value: 'region', label: '地域ごとに分ける(地域のチャンネルが未選択なら、上のチャンネル)' }, { value: 'single', label: '全部、上のチャンネルに、まとめて流す' }, { value: 'both', label: '両方(地域のチャンネルにも、上のチャンネルにも、送る)' }] }] },
   members: { label: 'メンバー確認', help: 'サーバーのメンバーか・持っているロールID・参加日だけを、答えます', fields: [] },
   rank: { label: '活動ランクの取得', help: '発言数と、到達しているランクを、答えます', fields: [] },
+  currency: {
+    label: '通貨(残高の確認・引き落とし)',
+    help: '相手のサイトが、メンバーの手持ちの残高を確認し、代金を引き落とせます(増やすことはできません)',
+    fields: [
+      { key: 'currencyMaxSpend', type: 'number', label: '1回に引き落とせる上限(空欄は 5000)' },
+      { key: 'currencyDailyLimit', type: 'number', label: '1人が1日に引き落とせる合計の上限(空欄は 20000)' },
+    ],
+  },
   grant: { label: 'ロール付与', help: '決めたロールを、メンバーに付けます', fields: [{ key: 'grantRole', type: 'role', label: '付与するロール' }] },
 };
 /** 機能ごとの、決まった設定の項目(manifest ではなく、Lumi が持つので、登録済みの連携にも、そのまま増える) */

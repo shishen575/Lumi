@@ -3,6 +3,8 @@ import crypto from 'node:crypto';
 import { getRules, getStats, metricValue } from '../features/activity-roles/db.js';
 import { deliver } from './notify-route.js';
 import { getIntegration, secretOf, redeemPairing, touch } from './integrations.js';
+import { getSettings as getEcoSettings } from '../features/economy/settings.js';
+import { balanceOf, spend, refund, pruneExtSpend, isKey, limitOf, cleanReason, DEFAULT_MAX_SPEND, DEFAULT_DAILY } from '../features/economy/extspend.js';
 
 /**
  * サイト → BOT の、サーバー間の内部API(ご当地めし帖との連携)。環境変数がそろったときだけ有効になる。
@@ -57,7 +59,7 @@ export function mountInternalApi(app, client) {
     if (out.ignored.capabilities.length || out.ignored.settings.length) console.warn(`[internal] manifest で、無視した項目 (${out.id}):`, JSON.stringify(out.ignored));
     const base = (process.env.BASE_URL || '').replace(/\/+$/, '');
     console.log(`[internal] 連携を登録しました: ${out.manifest.name} (${out.id}, サーバー ${out.guildId})`);
-    res.json({ ok: true, integrationId: out.id, secret: out.secret, capabilities: out.manifest.capabilities, settings: out.manifest.settings.map((f) => f.key), ignored: out.ignored, note: '管理者が、ダッシュボードで、機能をオンにするまで、各APIは使えません(403)。署名には、X-Integration-Id を付けてください。', endpoints: { settings: 'GET /internal/settings', notify: 'POST /internal/meshi-notify', member: 'GET /internal/members/:id', rank: 'GET /internal/users/:id/rank', grant: 'POST /internal/roles/grant' }, base });
+    res.json({ ok: true, integrationId: out.id, secret: out.secret, capabilities: out.manifest.capabilities, settings: out.manifest.settings.map((f) => f.key), ignored: out.ignored, note: '管理者が、ダッシュボードで、機能をオンにするまで、各APIは使えません(403)。署名には、X-Integration-Id を付けてください。', endpoints: { settings: 'GET /internal/settings', notify: 'POST /internal/meshi-notify', member: 'GET /internal/members/:id', rank: 'GET /internal/users/:id/rank', grant: 'POST /internal/roles/grant', currencyBalance: 'GET /internal/currency/:userId', currencySpend: 'POST /internal/currency/spend', currencyRefund: 'POST /internal/currency/refund' }, base });
   });
 
   // ここから下は、署名つき。連携(X-Integration-Id)か、環境変数の固定の1件
@@ -133,6 +135,46 @@ export function mountInternalApi(app, client) {
     if (m.roles.cache.has(req.ctx.roleId)) return res.json({ ok: true, already: true });
     try { await m.roles.add(req.ctx.roleId, String(body.reason ?? '連携').replace(/[\r\n]/g, ' ').slice(0, 100)); res.json({ ok: true }); }
     catch (e) { console.error('[internal] ロール付与に失敗:', e.message); res.status(502).json({ error: 'grant failed' }); }
+  });
+
+  // 5. 通貨(残高の確認・引き落とし・取り消し)。残高を増やすAPIは、ない(返金は、自分が引き落とした額だけ)
+  const needCurrency = [need('currency'), (req, res, next) => (req.ctx.it ? next() : res.status(403).json({ error: 'not enabled' }))]; // 環境変数の固定の連携では、使えない
+  const limitsOf = (req) => { const v = req.ctx.it.config.values ?? {}; return { maxSpend: limitOf(v.currencyMaxSpend, DEFAULT_MAX_SPEND), daily: limitOf(v.currencyDailyLimit, DEFAULT_DAILY) }; };
+  const spendTries = new Map(); // 連携ごとに、引き落としは、1分に30回まで
+  const fail = (res, where, e) => { console.error(`[internal] 通貨 ${where} に失敗:`, e?.message ?? e); return res.status(500).json({ error: 'internal error' }); }; // 詳細は、相手に返さない
+  pruneExtSpend(); setInterval(() => pruneExtSpend(), 86_400_000).unref?.();
+
+  r.get('/currency/:userId', needCurrency, async (req, res) => {
+    try {
+      if (!isId(req.params.userId)) return res.status(400).json({ error: 'bad request' });
+      const m = await memberOf(req, req.params.userId); if (!m) return res.status(404).json({ error: 'member not found' });
+      if (!getEcoSettings(req.ctx.guildId).enabled) return res.status(409).json({ error: 'economy_disabled' });
+      res.json(balanceOf(req.ctx.guildId, req.params.userId, limitsOf(req)));
+    } catch (e) { fail(res, 'balance', e); }
+  });
+
+  r.post('/currency/spend', needCurrency, async (req, res) => {
+    try {
+      const body = jsonBody(req, res); if (!body) return;
+      const amount = body.amount;
+      if (!isId(body.userId) || typeof amount !== 'number' || !Number.isSafeInteger(amount) || amount < 1 || !isKey(body.key)) return res.status(400).json({ error: 'bad request' });
+      const now = Date.now(), id = req.ctx.it.id, t = spendTries.get(id) ?? { n: 0, until: now + 60_000 };
+      if (t.until < now) { t.n = 0; t.until = now + 60_000; }
+      if (++t.n > 30) return res.status(429).json({ error: 'too many requests' });
+      spendTries.set(id, t);
+      const m = await memberOf(req, body.userId); if (!m) return res.status(404).json({ error: 'member not found' });
+      const out = spend({ integrationId: id, integrationName: req.ctx.it.name, guildId: req.ctx.guildId, userId: body.userId, amount, reason: cleanReason(body.reason), key: body.key, ...limitsOf(req) }, now);
+      res.status(out.status).json(out.body);
+    } catch (e) { fail(res, 'spend', e); }
+  });
+
+  r.post('/currency/refund', needCurrency, (req, res) => {
+    try {
+      const body = jsonBody(req, res); if (!body) return;
+      if (!isKey(body.key)) return res.status(400).json({ error: 'bad request' });
+      const out = refund({ integrationId: req.ctx.it.id, integrationName: req.ctx.it.name, guildId: req.ctx.guildId, key: body.key });
+      res.status(out.status).json(out.body);
+    } catch (e) { fail(res, 'refund', e); }
   });
 
   app.use('/internal', r);
