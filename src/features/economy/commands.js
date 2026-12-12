@@ -1312,16 +1312,16 @@ export const rouletteCommand = {
 };
 
 export const chohanCommand = {
-  data: guildOnly(new SlashCommandBuilder().setName('chohan').setDescription('丁半(サイコロ2つの合計が、偶数なら丁・奇数なら半)')
+  data: guildOnly(new SlashCommandBuilder().setName('chohan').setDescription('丁半(サイコロ2つの合計が、偶数か奇数かを当てる。偶数 = 丁、奇数 = 半)')
     .addIntegerOption((o) => o.setName('bet').setDescription('賭け金').setRequired(true).setMinValue(10))
-    .addStringOption((o) => o.setName('side').setDescription('丁(偶数)か、半(奇数)か').setRequired(true).addChoices({ name: '丁(合計が偶数)', value: 'cho' }, { name: '半(合計が奇数)', value: 'han' }))),
+    .addStringOption((o) => o.setName('side').setDescription('合計は、偶数? 奇数?').setRequired(true).addChoices({ name: '偶数だと思う(丁)', value: 'cho' }, { name: '奇数だと思う(半)', value: 'han' }))),
   async execute(i, rng = rnd) {
     const s = await open(i); if (!s) return;
     const bet = await takeBet(i, s); if (!bet) return;
     const side = i.options.getString('side', true), r = rollChohan(rng), won = r.side === side;
     const { p, net } = settleBet(i, s, bet, won ? payoutFor(bet, CHOHAN_PROB, s.payoutRate, rng) : 0);
-    const name = (x) => (x === 'cho' ? '丁(偶数)' : '半(奇数)');
-    await i.reply({ embeds: [card(i, s, won ? GOLD : RED, won ? '🎲 丁半 当たり!' : '🎲 丁半 はずれ…', `${r.dice.map((d) => DICE[d - 1]).join(' ')}  合計 **${r.sum}** → **${name(r.side)}**\nあなた: **${name(side)}**(配当 ${mText(multFor(CHOHAN_PROB, s.payoutRate))})\n\n${won ? betLine(s, net, p) : `**- ${money(s, bet)}**`}`)] });
+    const name = (x) => (x === 'cho' ? '偶数(丁)' : '奇数(半)');
+    await i.reply({ embeds: [card(i, s, won ? GOLD : RED, won ? '🎲 丁半 当たり!' : '🎲 丁半 はずれ…', `${r.dice.map((d) => DICE[d - 1]).join(' ')}  合計 **${r.sum}** → **${name(r.side)}**\nあなたの予想: **${name(side)}**(当たれば、賭け金が約2倍。配当 ${mText(multFor(CHOHAN_PROB, s.payoutRate))})\n\n${won ? betLine(s, net, p) : `**- ${money(s, bet)}**`}`)] });
   },
 };
 
