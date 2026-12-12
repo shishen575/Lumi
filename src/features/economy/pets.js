@@ -1,4 +1,5 @@
 import { emptyFx, describeFx } from './effects.js';
+import { indexMul, scaleBy } from './priceindex.js';
 
 /**
  * ペット: 買って、餌をあげて、遊んで、育てる。なつき度(xp)が上がるとレベルが上がり、種類ごとのボーナスがつく。
@@ -49,7 +50,7 @@ export function sanitizePets(input, current = DEFAULT_PETS) {
   }
   return out.length ? out : current;
 }
-export const petList = (s) => s.petSpecies ?? DEFAULT_PETS;
+export const petList = (s) => { const list = s.petSpecies ?? DEFAULT_PETS; return indexMul(s, 'pet') === 1 ? list : list.map((x) => ({ ...x, price: scaleBy(s, 'pet', x.price), feedCost: scaleBy(s, 'pet', x.feedCost) })); }; // 物価指数を反映した値段
 export const petsOpen = (s) => petList(s).filter((x) => x.enabled); // 飼える種類(番号は、この並び)
 const GONE = { id: '', enabled: false, name: 'ペット', emoji: '🐾', price: 0, foodName: 'ごはん', foodEmoji: '🍖', feedCost: 150, feedHunger: 40, effects: {} };
 /** 飼っているペットの種類。設定から消されていたら、ボーナスなしの「ペット」として扱う */

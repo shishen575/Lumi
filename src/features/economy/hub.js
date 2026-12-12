@@ -38,7 +38,7 @@ registerHelpExtras((g) => {
 /** ボタンの名前(コマンド名ではなく、わかりやすい言葉)。キーは「コマンド」または「コマンド サブコマンド」 */
 const LABELS = {
   // お金
-  balance: ['🪙', '残高'], deposit: ['🏦', '預ける'], withdraw: ['💵', '引き出す'], richest: ['🏆', 'お金持ちランキング'], 'richest =cash': ['💰', 'お金持ち(現金)'], 'richest =assets': ['🏆', '総資産ランキング'], pay: ['💸', '送金'], cooldowns: ['⏱️', '待ち時間'],
+  'price-index': ['📊', '物価指数'], balance: ['🪙', '残高'], deposit: ['🏦', '預ける'], withdraw: ['💵', '引き出す'], richest: ['🏆', 'お金持ちランキング'], 'richest =cash': ['💰', 'お金持ち(現金)'], 'richest =assets': ['🏆', '総資産ランキング'], pay: ['💸', '送金'], cooldowns: ['⏱️', '待ち時間'],
   // 犯罪・バイト
   crime: ['🚨', '犯罪'], heist: ['🏦', '大型犯罪'], arrest: ['👮', '逮捕'], wanted: ['📋', '手配書'], bail: ['🔓', '保釈'], work: ['💼', 'バイト'], beg: ['🙏', '乞食'], job: ['🎖️', '職業・階級'],
   // お店・闇市・不動産

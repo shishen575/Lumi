@@ -31,7 +31,8 @@ export function priceEmbeds(s, g, now = Date.now()) {
     const mc = marketCfg(s), line = (x) => { const r = marketRate(g, x.id, undefined, mc.range); return `${x.emoji} **${x.name}** ${m(priceOf(g, itemOf(s, x), undefined, mc.range))} ${r < 0.95 ? '📉' : r > 1.15 ? '📈' : ''}`; };
     out.push(new EmbedBuilder().setColor(0x2b2d31).setTitle('🕶️ 闇市(今日の相場)').setDescription(`**犯罪**\n${ITEMS.filter((x) => x.kind === 'crime').map(line).join('\n')}\n\n**大型犯罪**\n${ITEMS.filter((x) => x.kind === 'heist').map(line).join('\n')}`).setFooter({ text: '値段は、毎日少し変わります(📉 安い / 📈 高い)' }));
   }
-  if (out.length) out[0].setDescription(`${updatedLine(now)}\n${out[0].data.description}`);
+  const pi = s.priceIndex, idxLine = pi?.enabled ? `${pi.value > 100 ? '📈' : pi.value < 100 ? '📉' : '➖'} 物価指数 **${pi.value}%**\n` : '';
+  if (out.length) out[0].setDescription(`${updatedLine(now)}\n${idxLine}${out[0].data.description}`);
   return out;
 }
 

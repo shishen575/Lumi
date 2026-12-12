@@ -18,6 +18,7 @@ import { catPanels, catRetired, installCatPanel, removeCatPanel, buttonsOf, HUB_
 import { commandCategories } from '../../core/commands.js';
 import { MAX_PETS, DEFAULT_PETS, PET_FX_KEYS, speciesOf } from './pets.js';
 import { itemById as marketItemById, ITEMS as MARKET_ITEMS } from './market.js';
+import { INDEX_TARGETS } from './priceindex.js';
 import { MAX_LOTTERIES, DEFAULT_LOTTERY } from './lottery.js';
 import { MAX_PROPERTIES, DEFAULT_ESTATE, estateById } from './estate.js';
 import { SLOT_SYMBOLS, CHERRY_TWO, CHERRY_ONE, slotRtp, slotScale, chinchiroScale, bjScale, bjStats } from './games.js';
@@ -40,7 +41,7 @@ export function mountApi(router, client = null) {
   router.get('/extras-meta', (req, res) => res.json({
     fx: FX_LABELS, slots: SLOTS, maxShop: MAX_SHOP_ITEMS, defaultShop: DEFAULT_SHOP, maxEvents: MAX_EVENTS, defaultEvents: DEFAULT_EVENTS, maxPets: MAX_PETS, defaultPets: DEFAULT_PETS, petFx: PET_FX_KEYS,
     maxCustomStocks: MAX_CUSTOM_STOCKS, companies: COMPANIES.map((c) => ({ id: c.id, base: c.base, blurb: c.blurb })), volLabels: VOL_LABELS, volLevels: VOL_LEVELS, defaultNames: DEFAULT_NAMES, defaultLevels: DEFAULT_LEVELS,
-    maxLotteries: MAX_LOTTERIES, defaultLottery: DEFAULT_LOTTERY, maxProperties: MAX_PROPERTIES, defaultEstate: DEFAULT_ESTATE,
+    indexTargets: INDEX_TARGETS, maxLotteries: MAX_LOTTERIES, defaultLottery: DEFAULT_LOTTERY, maxProperties: MAX_PROPERTIES, defaultEstate: DEFAULT_ESTATE,
   }));
   // ゲームバランス: 変えられる数字の一覧(初期値・いまの値)と、保存
   router.get('/balance', (req, res) => {

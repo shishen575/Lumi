@@ -1,4 +1,5 @@
 import { FX, describeFx } from './effects.js';
+import { indexMul, scaleBy } from './priceindex.js';
 
 /**
  * お店: 買って `/use` で使うと、しばらくの間、効果(良いことと、代償)がつく。
@@ -50,7 +51,7 @@ export function sanitizeShopItems(input, current = DEFAULT_SHOP) {
   }
   return out.length ? out : current;
 }
-export const shopItems = (s) => s.shopItems ?? DEFAULT_SHOP;
+export const shopItems = (s) => { const list = s.shopItems ?? DEFAULT_SHOP; return indexMul(s, 'shop') === 1 ? list : list.map((x) => ({ ...x, price: scaleBy(s, 'shop', x.price) })); }; // 物価指数を反映した値段
 export const shopById = (s, id) => shopItems(s).find((x) => x.id === id) ?? null;
 export const itemFx = (item) => ({ ...item.effects });
 // 良いこと(成功率アップなど)と、代償(罰金が増えるなど)に分けて見せる

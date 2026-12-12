@@ -3,6 +3,7 @@
  * 物件の名前・絵文字・値段・家賃・維持費は、サーバーごとに、自由に変えられる(追加・削除もできる)。
  * 売るときは、買った値段の何割かで引き取られる(既定80%)
  */
+import { indexMul, scaleBy } from './priceindex.js';
 export const MAX_PROPERTIES = 10;
 export const MAX_OWNED = 20; // 1つの物件を持てる数の上限(既定)
 // 家賃・維持費は「1時間あたり」。1日の利回り(家賃 − 維持費)は、どれも 6% 前後(元を取るまで、約2週間)
@@ -27,7 +28,7 @@ export function sanitizeEstate(input, current = DEFAULT_ESTATE) {
   }
   return out.length ? out : current;
 }
-export const estateOf = (s) => s.estate ?? DEFAULT_ESTATE;
+export const estateOf = (s) => { const list = s.estate ?? DEFAULT_ESTATE; return indexMul(s, 'estate') === 1 && indexMul(s, 'rent') === 1 ? list : list.map((x) => ({ ...x, price: scaleBy(s, 'estate', x.price), rent: scaleBy(s, 'rent', x.rent), upkeep: scaleBy(s, 'rent', x.upkeep) })); }; // 物価指数を反映した値段
 export const estateById = (s, id) => estateOf(s).find((x) => x.id === id) ?? null;
 /** 1時間あたりの、手取りの家賃(物件ごとに、家賃 − 維持費。マイナスにはしない)。items: [{ count, rent, upkeep }] */
 export const hourlyNet = (items) => items.reduce((a, it) => a + Math.max(0, it.count * (it.rent - it.upkeep)), 0);

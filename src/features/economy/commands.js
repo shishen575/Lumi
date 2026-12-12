@@ -26,6 +26,7 @@ import { describeFx } from './effects.js';
 import { estateCfg, stockCfg, petCfg, toolCfg, timeoutCfg, ramenCfg, shiftCfg, crimeOf, jobOf, begOf, heistOf, itemOf, marketCfg, wantedCfg, bailPerMin } from './balance.js';
 import { starsOf, stars as starText, bountyOf, chanceDelta } from './wanted.js';
 import { ITEMS, itemById, toolFor, priceOf, marketRate } from './market.js';
+import { INDEX_TARGETS } from './priceindex.js';
 import { CRIMES, JOBS, resolveCrime, resolveWork, resolveBeg } from './jobs.js';
 import { HEISTS, heistKey, makeSteps, heistReward, heistBase, heistFine } from './heist.js';
 
@@ -1256,4 +1257,22 @@ export const arrestCommand = {
   },
 };
 
-export const commands = [detailCommand, balanceCommand, depositCommand, withdrawCommand, richestCommand, crimeCommand, workCommand, begCommand, bailCommand, chinchiroCommand, slotCommand, blackjackCommand, blackjackEndCommand, heistCommand, shopCommand, useCommand, giveCommand, petCommand, stockCommand, newsCommand, scandalCommand, lotteryCommand, estateCommand, cooldownsCommand, jobCommand, wantedCommand, arrestCommand, marketCommand, releaseCommand, payCommand, balanceEditCommand, cooldownResetCommand];
+/* ================= 物価指数 ================= */
+export const priceIndexCommand = {
+  data: guildOnly(new SlashCommandBuilder().setName('price-index').setDescription('物価指数(給料や値段が、いま基準の何%か)を見ます')
+    .addBooleanOption((o) => o.setName('public').setDescription('全員に表示する(省略すると自分だけ)'))),
+  async execute(i) {
+    const s = await open(i); if (!s) return;
+    const p = s.priceIndex, now = Date.now(), pub = i.options.getBoolean('public') ?? false;
+    if (!p.enabled) return i.reply({ content: 'このサーバーでは、物価指数は使っていません(すべて、基本の値段のままです)。', ...(pub ? {} : EPH) });
+    const labels = INDEX_TARGETS.filter((x) => p.targets.includes(x.id)).map((x) => `・${x.label}`).join('\n') || 'なし';
+    const arrow = p.value > 100 ? '📈' : p.value < 100 ? '📉' : '➖', hist = (p.history ?? []).slice(-8).reverse();
+    const e = new EmbedBuilder().setColor(p.value > 100 ? RED : p.value < 100 ? GREEN : GRAY).setTitle(`${arrow} 物価指数 ${p.value}%`)
+      .setDescription(`基準(100%)に対して、いまの水準です。下の項目に、この指数がかかっています。`)
+      .addFields({ name: '動いているもの', value: labels }, ...(hist.length ? [{ name: 'さいきんの動き', value: hist.map((h) => `<t:${Math.floor(h.t / 1000)}:f> → **${h.v}%**`).join('\n') }] : []),
+        ...(p.auto ? [{ name: '自動で動く', value: `${p.everyHours}時間ごとに、±${p.step}%くらい(範囲 ${p.min}〜${p.max}%)\n次: <t:${Math.floor(((p.lastAt || now) + p.everyHours * 3600_000) / 1000)}:R>` }] : []));
+    return i.reply({ embeds: [e], ...(pub ? {} : EPH) });
+  },
+};
+
+export const commands = [priceIndexCommand, detailCommand, balanceCommand, depositCommand, withdrawCommand, richestCommand, crimeCommand, workCommand, begCommand, bailCommand, chinchiroCommand, slotCommand, blackjackCommand, blackjackEndCommand, heistCommand, shopCommand, useCommand, giveCommand, petCommand, stockCommand, newsCommand, scandalCommand, lotteryCommand, estateCommand, cooldownsCommand, jobCommand, wantedCommand, arrestCommand, marketCommand, releaseCommand, payCommand, balanceEditCommand, cooldownResetCommand];

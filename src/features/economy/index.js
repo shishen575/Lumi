@@ -14,6 +14,8 @@ import { boardTick, stockStickItem } from './stockboard.js';
 import { stickChannels } from './board.js';
 import { newspaperTick } from './newspaper.js';
 import { priceTick, priceStickItem } from './priceboard.js';
+import { indexTick } from './priceindex.js';
+import { getSettings, saveSettings } from './settings.js';
 import { pauseHeists, resumeHeists } from './db.js';
 import { onShutdownCleanup } from '../../core/shutdown.js';
 
@@ -27,7 +29,7 @@ export default {
   categories: [
     { id: 'crime', title: '犯罪', emoji: '🚨', commands: ['crime', 'heist', 'arrest', 'wanted', 'bail'] },
     { id: 'work', title: 'バイト・職業', emoji: '💼', commands: ['work', 'beg', 'job'] },
-    { id: 'money', title: 'お金', emoji: '🪙', commands: ['balance', 'deposit', 'withdraw', 'richest', 'pay', 'cooldowns'] },
+    { id: 'money', title: 'お金', emoji: '🪙', commands: ['balance', 'deposit', 'withdraw', 'richest', 'pay', 'cooldowns', 'price-index'] },
     { id: 'shop', title: 'お店・不動産・闇市', emoji: '🏪', commands: ['shop', 'use', 'give', 'market', 'estate', 'detail'] },
     { id: 'pet', title: 'ペット', emoji: '🐾', commands: ['pet'] },
     { id: 'stock', title: '株', emoji: '📈', commands: ['stock', 'news', 'scandal'] },
@@ -58,6 +60,7 @@ export default {
       // 宝くじ: 1分ごとに、抽選の時刻を過ぎた回を、抽選して、発表する(起動直後にも1回。止まっていた間の分)
       settleAll(client); setInterval(() => settleAll(client), 60_000).unref?.();
       setInterval(() => boardTick(client), 60_000).unref?.(); setInterval(() => priceTick(client), 60_000).unref?.(); setInterval(() => newspaperTick(client), 60_000).unref?.();
+      indexTick(client, { getSettings, saveSettings }); setInterval(() => indexTick(client, { getSettings, saveSettings }), 60_000).unref?.(); // 物価指数の自動の変動
     });
   },
 };

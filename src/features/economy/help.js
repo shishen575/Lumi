@@ -1,5 +1,6 @@
 import { getSettings, money } from './settings.js';
 import { CRIMES, JOBS } from './jobs.js';
+import { INDEX_TARGETS } from './priceindex.js';
 import { POLICE_BONUS_CAP } from './wanted.js';
 import { RAMEN, GRADES } from './ramen.js';
 import { SHIFT_GAMES } from './shiftjobs.js';
@@ -122,6 +123,7 @@ export function lifeHelp({ guildId }) {
   else sections.push(off('🎟️ 宝くじ', '宝くじ'));
   if (s.estateEnabled) { const ec = estateCfg(s); sections.push({ name: '🏢 不動産 `/estate`', value: cut([`物件を買うと、家賃が1時間ごとに溜まり(最大 ${ec.capHours}時間ぶん)、\`/estate collect\` で受け取れます。売るときは、値段の ${Math.round(ec.sellPct * 100)}% です。`, '', ...estateOf(s).map((p, n) => `${n + 1}. ${p.emoji} **${p.name}** ${money(s, p.price)} — 手取り ${money(s, Math.max(0, p.rent - p.upkeep))}/時間(上限 ${p.maxOwn}件)`)].join('\n')) }); }
   else sections.push(off('🏢 不動産', '不動産'));
+  if (s.priceIndex?.enabled) sections.push({ name: '📊 物価指数 `/price-index`', value: `いま **${s.priceIndex.value}%**(基準 100%)。次のものの値段・金額が、この割合で動きます: ${INDEX_TARGETS.filter((x) => s.priceIndex.targets.includes(x.id)).map((x) => x.label).join('・') || 'なし'}${s.priceIndex.auto ? `\n${s.priceIndex.everyHours}時間ごとに、自動で少し動きます。` : ''}` });
   sections.push({ name: '📋 関連コマンド', value: '`/shop` `/use` — お店\n`/pet` — ペット\n`/stock` — 株\n`/lottery` — 宝くじ\n`/estate` — 不動産\n`/cooldowns` — 待ち時間の一覧' });
   return sections;
 }

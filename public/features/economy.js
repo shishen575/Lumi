@@ -123,6 +123,32 @@ Dash.registerTab({
         const q = (x) => el.querySelector(x);
         q('#save').onclick = async () => { await api('/settings', { method: 'PUT', body: { wantedEnabled: q('#we').checked, wantedDecayMin: q('#wd').value, bountyPerStar: q('#wb').value, arrestMinShifts: q('#wa').value, arrestPick: q('#wm').value, policeBonusPerWanted: q('#wp').value } }); await api('/balance', { method: 'PUT', body: { values: { 'wanted.arrestChance': q('#ac').value, 'wanted.rewardPct': q('#ar').value, 'wanted.bountyFinePct': q('#af').value } } }); toast('保存しました'); };
       } },
+    /* ===== 物価指数 ===== */
+    { id: 'pindex', title: '物価指数', icon: 'coin',
+      async render(el, { api, esc, toast, pageHeader }) {
+        const [st, meta] = await Promise.all([api('/settings'), api('/extras-meta')]);
+        const p = st.priceIndex, hist = (p.history ?? []).slice(-10).reverse();
+        el.innerHTML = `${pageHeader('物価指数', '基準を 100% として、バイトの給料・お店の値段などを、まとめて上げ下げします。動かすものは、下で選べます。もとの設定は、書き換わりません(オフにすれば、すぐ元に戻ります)。')}
+          <div class="card"><label class="sw"><input type="checkbox" id="on" ${p.enabled ? 'checked' : ''}><i></i><span><b>物価指数を使う</b><small>オンのとき: 選んだものに、下の指数がかかります。メンバーは <code>/price-index</code> で、いまの指数を見られます。</small></span></label></div>
+          <div class="card"><h2>いまの指数</h2><div class="grid2">
+            <div class="field"><label class="f" for="v">指数(%)</label><input id="v" type="number" min="10" max="1000" value="${p.value}"><p class="hint">100 = 基準。150 なら、対象のものが 1.5倍。50 なら、半分。変えると、すぐ反映されます。</p></div></div></div>
+          <div class="card"><h2>動かすもの</h2><p class="hint">チェックしたものだけに、指数がかかります。</p>
+            ${meta.indexTargets.map((t) => `<label class="sw"><input type="checkbox" class="tg" value="${esc(t.id)}" ${p.targets.includes(t.id) ? 'checked' : ''}><i></i><span><b>${esc(t.label)}</b></span></label>`).join('')}</div>
+          <div class="card"><label class="sw"><input type="checkbox" id="au" ${p.auto ? 'checked' : ''}><i></i><span><b>自動で動かす</b><small>決めた時間ごとに、指数が自然に少しずつ上下します(100% に、ゆるやかに戻ろうとします)。手で変えても、そこから動き続けます。</small></span></label>
+            <div class="grid2" style="margin-top:12px">
+              <div class="field"><label class="f" for="eh">動く間隔(時間)</label><input id="eh" type="number" min="1" max="168" value="${p.everyHours}"></div>
+              <div class="field"><label class="f" for="sp">1回の最大の動き(±%)</label><input id="sp" type="number" min="1" max="50" value="${p.step}"></div>
+              <div class="field"><label class="f" for="mn">下限(%)</label><input id="mn" type="number" min="10" max="100" value="${p.min}"></div>
+              <div class="field"><label class="f" for="mx">上限(%)</label><input id="mx" type="number" min="100" max="1000" value="${p.max}"></div></div></div>
+          ${hist.length ? `<div class="card flush"><div class="card-h"><h2>さいきんの動き</h2></div><div style="padding:6px 18px 12px"><table><tr><th>日時</th><th>指数</th></tr>${hist.map((h) => `<tr><td>${esc(new Date(h.t).toLocaleString('ja-JP'))}</td><td><b>${h.v}%</b></td></tr>`).join('')}</table></div></div>` : ''}
+          <div class="acts"><button class="btn" id="save" type="button">設定を保存</button></div>`;
+        const q = (x) => el.querySelector(x);
+        q('#save').onclick = async () => {
+          await api('/settings', { method: 'PUT', body: { priceIndex: { enabled: q('#on').checked, value: q('#v').value, targets: [...el.querySelectorAll('.tg:checked')].map((x) => x.value), auto: q('#au').checked, everyHours: q('#eh').value, step: q('#sp').value, min: q('#mn').value, max: q('#mx').value } } });
+          toast('保存しました');
+        };
+      } },
+
     /* ===== ゲームバランス(ゲームの数字を、すべて変えられる) ===== */
     { id: 'balance', title: 'ゲームバランス', icon: 'shield',
       async render(el, { api, esc, toast, pageHeader, confirm }) {

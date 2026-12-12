@@ -1,4 +1,5 @@
 import { CRIMES, JOBS, BEG } from './jobs.js';
+import { scaleBy, scaleRange } from './priceindex.js';
 import { HEISTS } from './heist.js';
 import { ITEMS } from './market.js';
 import { HEAT, HEAT_PER_STAR, CHANCE_PENALTY_PER_STAR, ARREST } from './wanted.js';
@@ -137,26 +138,26 @@ export const val = (s, key) => s?.balance?.[key] ?? MAP.get(key).def;
 const range = (s, a, b) => [val(s, a), val(s, b)];
 
 /* ----- 上書きを反映した、実際に使う値(もとの形のまま。文章や絵文字は、そのまま) ----- */
-export const crimeOf = (s, k) => { const c = CRIMES[k], pre = `crime.${k}.`; return { ...c, chance: val(s, pre + 'chance') / 100, win: range(s, pre + 'winMin', pre + 'winMax'), fine: range(s, pre + 'fineMin', pre + 'fineMax'), jail: val(s, pre + 'jail') * MIN, cd: val(s, pre + 'cd') * MIN }; };
+export const crimeOf = (s, k) => { const c = CRIMES[k], pre = `crime.${k}.`; return { ...c, chance: val(s, pre + 'chance') / 100, win: scaleRange(s, 'crime', range(s, pre + 'winMin', pre + 'winMax')), fine: scaleRange(s, 'crime', range(s, pre + 'fineMin', pre + 'fineMax')), jail: val(s, pre + 'jail') * MIN, cd: val(s, pre + 'cd') * MIN }; };
 export const jobOf = (s, k) => {
   const j = JOBS[k], pre = `job.${k}.`;
-  return { ...j, pay: range(s, pre + 'payMin', pre + 'payMax'), cd: val(s, pre + 'cd') * MIN,
-    ...(j.bonus ? { bonus: { ...j.bonus, chance: val(s, pre + 'bonusChance') / 100, amount: range(s, pre + 'bonusMin', pre + 'bonusMax') } } : {}) };
+  return { ...j, pay: scaleRange(s, 'work', range(s, pre + 'payMin', pre + 'payMax')), cd: val(s, pre + 'cd') * MIN,
+    ...(j.bonus ? { bonus: { ...j.bonus, chance: val(s, pre + 'bonusChance') / 100, amount: scaleRange(s, 'work', range(s, pre + 'bonusMin', pre + 'bonusMax')) } } : {}) };
 };
 export const ramenCfg = (s) => ({ timeMs: val(s, 'ramen.timeSec') * 1000, perfectBonus: val(s, 'ramen.perfectBonus'), speedBonus: val(s, 'ramen.speedBonus'), kaedamaBonus: val(s, 'ramen.kaedamaBonus') });
 export const shiftCfg = (s) => ({ timeMs: val(s, 'shift.timeSec') * 1000, perfectBonus: val(s, 'shift.perfectBonus'), speedBonus: val(s, 'shift.speedBonus'), bonusStep: val(s, 'shift.bonusStep') });
-export const begOf = (s) => ({ ...BEG, cd: val(s, 'beg.cd') * MIN, richPct: val(s, 'beg.richPct'), okPct: val(s, 'beg.okPct'), rich: range(s, 'beg.richMin', 'beg.richMax'), okRange: range(s, 'beg.okMin', 'beg.okMax') });
+export const begOf = (s) => ({ ...BEG, cd: val(s, 'beg.cd') * MIN, richPct: val(s, 'beg.richPct'), okPct: val(s, 'beg.okPct'), rich: scaleRange(s, 'beg', range(s, 'beg.richMin', 'beg.richMax')), okRange: scaleRange(s, 'beg', range(s, 'beg.okMin', 'beg.okMax')) });
 export const heistOf = (s, id) => {
   const T = HEISTS[id] ?? HEISTS.bank, pre = `heist.${T.id}.`;
-  return { ...T, steps: val(s, pre + 'steps'), timeMs: val(s, pre + 'timeSec') * 1000, maxMistakes: val(s, pre + 'maxMistakes'), win: range(s, pre + 'winMin', pre + 'winMax'),
-    speedBonus: val(s, pre + 'speedBonus') / 100, fine: range(s, pre + 'fineMin', pre + 'fineMax'), jail: val(s, pre + 'jail') * MIN, cd: val(s, pre + 'cd') * MIN };
+  return { ...T, steps: val(s, pre + 'steps'), timeMs: val(s, pre + 'timeSec') * 1000, maxMistakes: val(s, pre + 'maxMistakes'), win: scaleRange(s, 'crime', range(s, pre + 'winMin', pre + 'winMax')),
+    speedBonus: val(s, pre + 'speedBonus') / 100, fine: scaleRange(s, 'crime', range(s, pre + 'fineMin', pre + 'fineMax')), jail: val(s, pre + 'jail') * MIN, cd: val(s, pre + 'cd') * MIN };
 };
 export const timeoutCfg = (s) => ({ finePct: val(s, 'heist.timeoutFinePct') / 100, jailPct: val(s, 'heist.timeoutJailPct') / 100 }); // 時間切れの扱い(100% = 失敗と同じ。0% = 罰なしの撤退)
 export const toolCfg = (s) => ({ success: val(s, 'tool.keepOnSuccess') / 100, fail: val(s, 'tool.keepOnFail') / 100, timeout: val(s, 'tool.keepOnTimeout') / 100 }); // 使った道具が、戻ってくる確率
 export const petCfg = (s) => ({ baseSlots: val(s, 'pet.baseSlots'), feedCd: val(s, 'pet.feedCd') * MIN, playCd: val(s, 'pet.playCd') * MIN, hungerDecay: val(s, 'pet.hungerDecay'), minHunger: val(s, 'pet.minHunger'), feedXp: val(s, 'pet.feedXp'), playXp: val(s, 'pet.playXp'), power: val(s, 'pet.power') });
 export const stockCfg = (s) => ({ tickMs: val(s, 'stock.tickMin') * MIN, volScale: val(s, 'stock.volPct') / 100, newsRate: val(s, 'stock.newsRate') / 100, fee: val(s, 'stock.feePermille') / 1000, maxShares: val(s, 'stock.maxShares'), sellLockPct: val(s, 'stock.sellLockPct'), scandalCost: val(s, 'stock.scandalCost'), scandalDrop: val(s, 'stock.scandalDrop') / 100, scandalCd: val(s, 'stock.scandalCd') * MIN, scandalCatch: val(s, 'stock.scandalCatch') / 100 });
 export const estateCfg = (s) => ({ capHours: val(s, 'estate.capHours'), sellPct: val(s, 'estate.sellPct') / 100, feePct: val(s, 'estate.tradeFeePct') / 100 });
-export const itemOf = (s, item) => ({ ...item, price: val(s, `item.${item.id}.price`) });
+export const itemOf = (s, item) => ({ ...item, price: scaleBy(s, 'market', val(s, `item.${item.id}.price`)) });
 export const marketCfg = (s) => ({ range: [val(s, 'market.rateLow') / 100, val(s, 'market.rateHigh') / 100], maxStack: val(s, 'market.maxStack') });
 export const wantedCfg = (s) => {
   const heatPerStar = val(s, 'wanted.heatPerStar');
@@ -164,4 +165,4 @@ export const wantedCfg = (s) => {
     jailPerStar: val(s, 'wanted.jailPerStar') * MIN, jailMax: val(s, 'wanted.jailMax') * MIN,
     heatCrime: (k) => val(s, `heat.crime.${k}`), heatHeist: (id) => val(s, `heat.heist.${id}`) };
 };
-export const bailPerMin = (s) => val(s, 'bail.perMin');
+export const bailPerMin = (s) => scaleBy(s, 'bail', val(s, 'bail.perMin'));

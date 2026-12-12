@@ -6,6 +6,7 @@ import { DEFAULT_PETS, sanitizePets } from './pets.js';
 import { DEFAULT_SHOP, sanitizeShopItems } from './shop.js';
 import { DEFAULT_LOTTERY, sanitizeLotteries } from './lottery.js';
 import { DEFAULT_ESTATE, sanitizeEstate } from './estate.js';
+import { DEFAULT_INDEX, sanitizeIndex } from './priceindex.js';
 
 // サーバーごとの設定。既定はオフ(管理者がダッシュボードでオンにする)
 export const DEFAULTS = {
@@ -51,6 +52,7 @@ export const DEFAULTS = {
   petsEnabled: false,      // ペット。オンのとき、/pet が使え、育てるとボーナスがつく
   shopItems: DEFAULT_SHOP, // お店の品(名前・値段・効果などを、サーバーごとに変えられる)
   shopEnabled: false,      // お店(タバコ・お酒)。オンのとき、/shop と /use が使える
+  priceIndex: DEFAULT_INDEX, // 物価指数(バイトの給料・お店の値段などを、まとめて上げ下げする。動かすものは管理者が選ぶ)
   allowDebt: true,       // 借金を許可するか。許可すると、罰金などで、所持金が0より下になる(0以下の間は、犯罪ができない)
 };
 const clamp = (v, lo, hi, def) => { const n = Math.floor(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : def; };
@@ -60,6 +62,7 @@ export const getSettings = (guildId) => {
   if (Array.isArray(s.estate)) s.estate = s.estate.map((p) => ({ petSlots: 1, ...p })); // あとから増えた項目(ペット枠)は、初期値で補う
   s.stockNames = { ...DEFAULT_NAMES, ...s.stockNames };
   s.stockLevels = { ...DEFAULT_LEVELS, ...s.stockLevels };
+  s.priceIndex = { ...DEFAULT_INDEX, ...s.priceIndex };
   s.jobRanks = { ...DEFAULT_RANKS, ...s.jobRanks }; // あとから増えた職業(ラーメン屋など)の階級は、初期値で補う
   return s;
 };
@@ -112,6 +115,7 @@ export function saveSettings(guildId, s) {
     workChannelGimmick: s.workChannelGimmick === undefined ? cur.workChannelGimmick : (/^\d{15,25}$/.test(String(s.workChannelGimmick ?? '')) ? String(s.workChannelGimmick) : null),
     workStickSec: s.workStickSec === undefined ? cur.workStickSec : clamp(s.workStickSec, 5, 600, DEFAULTS.workStickSec),
     arrestPick: s.arrestPick === undefined ? cur.arrestPick : (['either', 'auto', 'list'].includes(s.arrestPick) ? s.arrestPick : DEFAULTS.arrestPick),
+    priceIndex: s.priceIndex === undefined ? cur.priceIndex : sanitizeIndex(s.priceIndex, cur.priceIndex),
     arrestMinShifts: s.arrestMinShifts === undefined ? cur.arrestMinShifts : clamp(s.arrestMinShifts, 0, 1000, DEFAULTS.arrestMinShifts),
   };
   setKV(guildId, 'economy', next);
