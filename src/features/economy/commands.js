@@ -844,6 +844,8 @@ export const petCommand = {
       .addStringOption((o) => o.setName('name').setDescription('名前(省略すると、動物の名前)').setMaxLength(12)))
     .addSubcommand((c) => c.setName('feed').setDescription('餌をあげます(お金がかかります)').addIntegerOption((o) => o.setName('pet').setDescription('ペットの番号(省略すると1番)').setMinValue(1).setMaxValue(MAX_SLOTS)))
     .addSubcommand((c) => c.setName('play').setDescription('遊びます(お金はかかりません)').addIntegerOption((o) => o.setName('pet').setDescription('ペットの番号(省略すると1番)').setMinValue(1).setMaxValue(MAX_SLOTS)))
+    .addSubcommand((c) => c.setName('all').setDescription('飼っているペット全員の世話を、まとめてします(餌代は、ペットの数だけかかります)')
+      .addStringOption((o) => o.setName('action').setDescription('することを選びます(省略すると、餌も遊びも)').addChoices({ name: '餌と遊び(両方)', value: 'both' }, { name: '餌だけ', value: 'feed' }, { name: '遊びだけ', value: 'play' })))
     .addSubcommand((c) => c.setName('rename').setDescription('名前を変えます').addStringOption((o) => o.setName('name').setDescription('新しい名前').setRequired(true).setMaxLength(12)).addIntegerOption((o) => o.setName('pet').setDescription('ペットの番号(省略すると1番)').setMinValue(1).setMaxValue(MAX_SLOTS)))
     .addSubcommand((c) => c.setName('release').setDescription('ペットを手放します(お金は戻りません)').addBooleanOption((o) => o.setName('confirm').setDescription('本当に手放すなら、オン').setRequired(true)).addIntegerOption((o) => o.setName('pet').setDescription('ペットの番号(省略すると1番)').setMinValue(1).setMaxValue(MAX_SLOTS)))),
   async execute(i) {
@@ -877,6 +879,33 @@ export const petCommand = {
       return i.reply({ embeds: [card(i, s, 0xe67e22, `${sp.emoji} ${name} が、仲間になった!`, `${sp.name}を飼いました。(${pets.length + 1} / ${cap}匹)\n**- ${money(s, sp.price)}**\n餌と遊びで、なつき度が上がり、レベルが上がると、ボーナスがつきます(${bonusLabel(sp, cfg.power)} / レベル)。\`/pet status\` で様子を見られます。`)] });
     }
     if (!pets.length) return refuse(i, 'ペットがいません。`/pet adopt` で飼えます。');
+    if (sub === 'all') { // まとめて世話: 1匹ずつ、餌→遊びの順に。待ち時間・満腹・お金が足りない子は、とばす
+      const act = i.options.getString('action') ?? 'both', doFeed = act !== 'play', doPlay = act !== 'feed';
+      const lines = []; let cost = 0, fed = 0, played = 0, broke = false;
+      for (const [n, pet] of pets.entries()) {
+        const sp = speciesOf(s, pet.species), parts = [], skip = [];
+        let h = hungerNow(pet, cfg.hungerDecay, now), xpAdd = 0, changed = false; const lv0 = levelOf(pet.xp);
+        if (doFeed) {
+          const key = `pet:feed:${pet.id}`, cd = cooldownLeft(g, u, key);
+          if (cd) skip.push(`餌は あと${dur(cd)}`);
+          else if (h >= 100) skip.push('おなかいっぱい');
+          else if (broke || !collect(g, u, sp.feedCost, s)) { broke = true; skip.push('餌代が足りない'); }
+          else { const after = Math.min(100, h + sp.feedHunger); parts.push(`${sp.foodEmoji} 満腹 ${h}→${after}`); h = after; xpAdd += cfg.feedXp; cost += sp.feedCost; fed++; changed = true; setCooldown(g, u, key, cfg.feedCd); }
+        }
+        if (doPlay) {
+          const key = `pet:play:${pet.id}`, cd = cooldownLeft(g, u, key);
+          if (cd) skip.push(`遊びは あと${dur(cd)}`);
+          else if (h < 10) skip.push('おなかがすいて遊べない');
+          else { h = Math.max(0, h - 5); parts.push('🎾 遊んだ'); xpAdd += cfg.playXp; played++; changed = true; setCooldown(g, u, key, cfg.playCd); }
+        }
+        if (changed) updatePet(pet.id, { hunger: h, xpAdd }, now);
+        const lv1 = levelOf(pet.xp + xpAdd), up = lv1 > lv0 ? ` 🎉 Lv ${lv1}` : '';
+        lines.push(`**${n + 1}. ${sp.emoji} ${pet.name}**${changed ? ` ・ ${parts.join(' ・ ')} ・ なつき度 +${xpAdd}${up}` : ''}${skip.length ? `${changed ? ' ・ ' : ' ・ '}${skip.join(' ・ ')}` : ''}`);
+      }
+      if (!fed && !played) return refuse(i, `いま、世話できるペットが、いません。\n${lines.join('\n')}`.slice(0, 1900));
+      const head = `${doFeed ? `餌 ${fed}匹` : ''}${doFeed && doPlay ? ' ・ ' : ''}${doPlay ? `遊び ${played}匹` : ''}${cost ? `\n**- ${money(s, cost)}**` : ''}`;
+      return i.reply({ embeds: [card(i, s, 0xe67e22, '🐾 まとめて世話', `${head}\n\n${lines.join('\n')}`.slice(0, 4000))] });
+    }
     const num = i.options.getInteger('pet') ?? 1, pet = pets[num - 1]; if (!pet) return refuse(i, `${num} 番のペットは、いません。(/pet status の番号を指定してください。いま ${pets.length}匹)`);
     const sp = speciesOf(s, pet.species), h = hungerNow(pet, cfg.hungerDecay, now), lv0 = levelOf(pet.xp);
     const lvText = (xpAdd) => { const lv1 = levelOf(pet.xp + xpAdd); return lv1 > lv0 ? `\n🎉 **レベルアップ!** Lv ${lv1}(${bonusLabel(sp, cfg.power, lv1)})` : ''; };
