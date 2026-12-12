@@ -45,7 +45,7 @@ const LABELS = {
   'shop list': ['📋', 'お店の一覧'], 'shop buy': ['🛒', 'お店で買う'], use: ['🎒', '品を使う'], 'give shop': ['🎁', '品をあげる'], 'give market': ['🎁', '道具をあげる'],
   'market list': ['🕶️', '闇市の相場'], 'market buy': ['🛒', '闇市で買う'], 'estate list': ['🏢', '不動産の一覧'], 'estate buy': ['🏠', '不動産を買う'], 'estate sell': ['💱', '不動産を売る'], 'estate collect': ['💰', '家賃を受け取る'],
   // ペット
-  'pet status': ['🐾', 'ペットのようす'], 'pet adopt': ['🐶', 'ペットを飼う'], 'pet feed': ['🍖', '餌をあげる'], 'pet play': ['🎾', '遊ぶ'], 'pet rename': ['✏️', 'ペットの名前'], 'pet release': ['👋', 'ペットを手放す'],
+  'pet status': ['🐾', 'ペットのようす'], 'pet adopt': ['🐶', 'ペットを飼う'], 'pet all': ['🐾', 'ペットをまとめて世話'], 'pet feed': ['🍖', '餌をあげる'], 'pet play': ['🎾', '遊ぶ'], 'pet rename': ['✏️', 'ペットの名前'], 'pet release': ['👋', 'ペットを手放す'],
   // 株
   'stock list': ['📈', '株価・持ち株'], 'stock holders': ['👥', '株主'], 'stock buy': ['🛒', '株を買う'], 'stock sell': ['💰', '株を売る'], news: ['📰', '株のニュース'], scandal: ['🤫', '不祥事を起こす'],
   // 宝くじ・ギャンブル

@@ -117,7 +117,8 @@ export function panelMessage(kind, g) {
       embeds: [new EmbedBuilder().setColor(0xe67e22).setTitle('🐾 ペットパネル').setDescription(`下のメニューで、ペットを飼えます(最初は ${pc.baseSlots}匹まで。不動産を買うと増えます)。育てると、ボーナスがつきます。`)
         .addFields(...chunkFields('飼える動物', list.map((x) => `${x.emoji} **${x.name}** ${M(x.price)} ・ ${x.foodEmoji}${x.foodName} ${M(x.feedCost)}\n-# ${bonusLabel(x, pc.power)} / レベル`)))],
       components: [...(list.length ? [sel('panel:pet:adopt', '🐾 ペットを飼う', list.map((x) => ({ ...opt(`${x.emoji} ${x.name} ${x.price.toLocaleString()}`, x.id, `${bonusLabel(x, pc.power)} / レベル`) })))] : []),
-        new ActionRowBuilder().addComponents(btn('panel:pet:status', 'ようす', '🐾'), btn('panel:pet:feed', '餌', '🍖', ButtonStyle.Primary), btn('panel:pet:play', '遊ぶ', '🎾', ButtonStyle.Primary), btn('panel:pet:rename', '名前', '✏️'), btn('panel:pet:release', '手放す', '👋', ButtonStyle.Danger))],
+        new ActionRowBuilder().addComponents(btn('panel:pet:status', 'ようす', '🐾'), btn('panel:pet:feed', '餌', '🍖', ButtonStyle.Primary), btn('panel:pet:play', '遊ぶ', '🎾', ButtonStyle.Primary), btn('panel:pet:rename', '名前', '✏️'), btn('panel:pet:release', '手放す', '👋', ButtonStyle.Danger)),
+        new ActionRowBuilder().addComponents(btn('panel:pet:allboth', '全員に餌と遊び', '🐾', ButtonStyle.Success), btn('panel:pet:allfeed', '全員に餌', '🍖'), btn('panel:pet:allplay', '全員と遊ぶ', '🎾'))],
     };
   }
   if (kind === 'stock') {
@@ -280,6 +281,7 @@ export const panelComponent = {
         if (act === 'release') return say(`${pets[n - 1].name} を、手放しますか?(お金は戻りません)`, { components: [new ActionRowBuilder().addComponents(btn(`panel:pet:releasec:${n}`, '手放す', '👋', ButtonStyle.Danger))] });
       };
       if (action === 'status') return petCommand.execute(asCommand(i, {}, 'status'));
+      if (action === 'allboth' || action === 'allfeed' || action === 'allplay') return petCommand.execute(asCommand(i, { action: action.slice(3) }, 'all')); // 全員の世話をまとめて(餌と遊び / 餌だけ / 遊びだけ)
       if (action === 'adopt') { const n = list.findIndex((x) => x.id === v0) + 1; return n ? petCommand.execute(asCommand(i, { species: n }, 'adopt')) : say('その動物は、もういません。パネルが古くなっています。'); }
       if (action === 'renamem') return petCommand.execute(asCommand(i, { name: i.fields.getTextInputValue('v'), pet: Number(arg) }, 'rename'));
       if (action === 'releasec') return petCommand.execute(asCommand(i, { confirm: true, pet: Number(arg) }, 'release'));
