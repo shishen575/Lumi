@@ -27,7 +27,7 @@ import { estateCfg, stockCfg, petCfg, toolCfg, timeoutCfg, ramenCfg, shiftCfg, c
 import { starsOf, stars as starText, bountyOf, chanceDelta } from './wanted.js';
 import { ITEMS, itemById, toolFor, priceOf, marketRate } from './market.js';
 import { INDEX_TARGETS } from './priceindex.js';
-import { payoutFor, multFor, ROULETTE_BETS, spinRoulette, rouletteBet, roulEmoji, rollChohan, CHOHAN_PROB, drawCard, cardName, hlMult, drawPlayableCard, hlResolve, HORSES, horseOf, runRace, flipCoin, COIN_PROB, HANDS, jankenResult, jankenBot, jankenMult } from './gambling.js';
+import { payoutFor, multFor, ROULETTE_BETS, spinRoulette, rouletteBet, roulEmoji, rollChohan, CHOHAN_PROB, drawCard, cardName, hlMult, drawPlayableCard, hlResolve, HORSES, horseOf, runRace, flipCoin, COIN_PROB, HANDS, jankenResult, jankenBot, jankenMult, baccaratPlay, baccaratOdds, BACC_PROB, rollSicbo, sicboWins, sicboProb, sicboIsTriple, SICBO_BETS, POKER_PAYS, pokerCardText, pokerEval, pokerPay, pokerDeal, pokerDraw } from './gambling.js';
 import { CRIMES, JOBS, resolveCrime, resolveWork, resolveBeg } from './jobs.js';
 import { HEISTS, heistKey, makeSteps, heistReward, heistBase, heistFine } from './heist.js';
 
@@ -1400,4 +1400,78 @@ export const jankenCommand = {
   },
 };
 
-export const commands = [coinCommand, jankenCommand, rouletteCommand, chohanCommand, highlowCommand, keibaCommand, priceIndexCommand, detailCommand, balanceCommand, depositCommand, withdrawCommand, richestCommand, crimeCommand, workCommand, begCommand, bailCommand, chinchiroCommand, slotCommand, blackjackCommand, blackjackEndCommand, heistCommand, shopCommand, useCommand, giveCommand, petCommand, stockCommand, newsCommand, scandalCommand, lotteryCommand, estateCommand, cooldownsCommand, jobCommand, wantedCommand, arrestCommand, marketCommand, releaseCommand, payCommand, balanceEditCommand, cooldownResetCommand];
+/* ---------- カジノの定番: バカラ・シックボー・ビデオポーカー ---------- */
+const BACC_NAME = { player: 'プレイヤー', banker: 'バンカー', tie: 'タイ(引き分け)' };
+const baccCard = (c) => ({ 1: 'A', 11: 'J', 12: 'Q', 13: 'K' })[c] ?? String(c);
+export const baccaratCommand = {
+  data: guildOnly(new SlashCommandBuilder().setName('baccarat').setDescription('バカラ(プレイヤーとバンカー、合計の1の位が9に近いほうが勝ち)')
+    .addIntegerOption((o) => o.setName('bet').setDescription('賭け金').setRequired(true).setMinValue(10))
+    .addStringOption((o) => o.setName('on').setDescription('どれが勝つか').setRequired(true).addChoices({ name: 'プレイヤー', value: 'player' }, { name: 'バンカー', value: 'banker' }, { name: 'タイ(引き分け。当たると大きな配当)', value: 'tie' }))),
+  async execute(i, rng = rnd) {
+    const s = await open(i); if (!s) return;
+    const bet = await takeBet(i, s); if (!bet) return;
+    const on = i.options.getString('on', true), odds = baccaratOdds(on, s.payoutRate), g = baccaratPlay(rng);
+    const won = g.result === on, tie = g.result === 'tie' && on !== 'tie', total = won ? roundProb(bet * odds.mult, rng) : tie ? bet : 0;
+    const { p, net } = settleBet(i, s, bet, total);
+    const hand = (cards, t) => `${cards.map(baccCard).join(' ')} → **${t}**`;
+    await i.reply({ embeds: [card(i, s, won ? GOLD : tie ? GRAY : RED, won ? '🎴 バカラ 当たり!' : tie ? '🎴 バカラ タイ(賭け金が戻ります)' : '🎴 バカラ はずれ…',
+      `**プレイヤー**: ${hand(g.player, g.pt)}\n**バンカー**: ${hand(g.banker, g.bt)}\n\n結果: **${BACC_NAME[g.result]}**\nあなたの賭け: **${BACC_NAME[on]}**(配当 ${mText(odds.mult)})\n\n${won ? betLine(s, net, p) : tie ? `タイなので、賭け金が戻りました${shortNote(s, p)}` : `**- ${money(s, bet)}**`}`)] });
+  },
+};
+
+export const sicboCommand = {
+  data: guildOnly(new SlashCommandBuilder().setName('sicbo').setDescription('シックボー(サイコロ3つ。大か小か、ぞろ目か、好きな目が出るかに賭ける)')
+    .addIntegerOption((o) => o.setName('bet').setDescription('賭け金').setRequired(true).setMinValue(10))
+    .addStringOption((o) => o.setName('on').setDescription('賭け方').setRequired(true).addChoices(...Object.entries(SICBO_BETS).map(([value, name]) => ({ name, value })), { name: '好きな目(出る目の中にあれば当たり。目は下で選ぶ)', value: 'num' }))
+    .addIntegerOption((o) => o.setName('number').setDescription('「好きな目」のとき: 1〜6').setMinValue(1).setMaxValue(6))),
+  async execute(i, rng = rnd) {
+    const s = await open(i); if (!s) return;
+    const on = i.options.getString('on', true), num = i.options.getInteger('number');
+    if (on === 'num' && !num) return refuse(i, '「好きな目」を選んだときは、`number` に、1〜6を入れてください。');
+    const bet = await takeBet(i, s); if (!bet) return;
+    const d = rollSicbo(rng), won = sicboWins(on, d, num), prob = sicboProb(on, num ?? 1);
+    const { p, net } = settleBet(i, s, bet, won ? payoutFor(bet, prob, s.payoutRate, rng) : 0);
+    const label = on === 'num' ? `好きな目 ${num}` : SICBO_BETS[on];
+    await i.reply({ embeds: [card(i, s, won ? GOLD : RED, won ? '🎲 シックボー 当たり!' : '🎲 シックボー はずれ…', `${d.map((x) => DICE[x - 1]).join(' ')}  合計 **${d[0] + d[1] + d[2]}**${sicboIsTriple(d) ? '(ぞろ目!)' : ''}\n賭け: **${label}**(当たる確率 ${pctText(prob)} ・ 配当 ${mText(multFor(prob, s.payoutRate))})\n\n${won ? betLine(s, net, p) : `**- ${money(s, bet)}**`}${sicboIsTriple(d) && (on === 'big' || on === 'small') ? '\n-# 大・小は、ぞろ目のとき、負けです' : ''}`)] });
+  },
+};
+
+/* ビデオポーカー: 5枚が配られる → 残すカードを選ぶ → 「交換する」で引き直し → 役で配当(固定の配当表。還元率の設定は使いません)。賭け金は、配った時点で預かる */
+const vpId = (uid, bet, cards, mask, action) => `eco:vp:${uid}:${bet}:${cards.join('.')}:${mask}:${action}`;
+const vpRows = (uid, bet, cards, mask, done = false) => [new ActionRowBuilder().addComponents(...cards.map((c, k) => new ButtonBuilder().setCustomId(vpId(uid, bet, cards, mask, `h${k}`)).setLabel(`${mask & (1 << k) ? '✋ ' : ''}${pokerCardText(c)}`).setStyle(mask & (1 << k) ? ButtonStyle.Success : ButtonStyle.Secondary).setDisabled(done))),
+  new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(vpId(uid, bet, cards, mask, 'draw')).setLabel('交換する').setEmoji('🔄').setStyle(ButtonStyle.Primary).setDisabled(done))];
+const vpTable = () => POKER_PAYS.map(([, name, m]) => `${name} ×${m}`).join(' / ');
+export const pokerCommand = {
+  data: guildOnly(new SlashCommandBuilder().setName('poker').setDescription('ビデオポーカー(5枚から、残すカードを選んで、1回だけ交換。役で配当)')
+    .addIntegerOption((o) => o.setName('bet').setDescription('賭け金').setRequired(true).setMinValue(10))),
+  async execute(i, rng = rnd) {
+    const s = await open(i); if (!s) return;
+    const bet = await takeBet(i, s); if (!bet) return;
+    collect(i.guildId, i.user.id, bet, s);
+    const cards = pokerDeal(rng), kind = pokerEval(cards);
+    await i.reply({ embeds: [card(i, s, BLUE, '🂡 ビデオポーカー', `残したいカードを、ボタンで選んで(✋ がつきます)、「交換する」を押してください。残さなかったカードは、引き直します。交換は、1回だけです。\n\nいまの役: **${kind ? POKER_PAYS.find((x) => x[0] === kind)[1] : 'なし'}**\n賭け金 ${money(s, bet)}(すでに預かっています)\n-# 配当表: ${vpTable()}`)], components: vpRows(i.user.id, bet, cards, 0) });
+  },
+};
+const vpDone = new Set();
+export const pokerButton = {
+  id: 'eco:vp',
+  async execute(i, rng = rnd) {
+    const [, , uid, betS, cardsS, maskS, action] = i.customId.split(':'), bet = Number(betS), cards = cardsS.split('.').map(Number), mask = Number(maskS);
+    if (i.user.id !== uid) return i.reply({ content: 'これは、あなたのゲームではありません。`/poker` で、自分のゲームを始められます。', ...EPH });
+    const s = getSettings(i.guildId); if (!s.enabled) return i.update({ content: 'このサーバーでは、通貨はオフです。', embeds: [], components: [] });
+    if (cards.length !== 5 || new Set(cards).size !== 5 || cards.some((c) => !(c >= 0 && c < 52)) || !(mask >= 0 && mask < 32) || !Number.isInteger(bet) || bet < 10) return i.update({ components: [] });
+    if (vpDone.has(i.message.id)) return i.reply({ content: 'この勝負は、もう終わっています。', ...EPH });
+    if (action.startsWith('h')) { // 残すカードの切り替え
+      const k = Number(action.slice(1)); if (!(k >= 0 && k < 5)) return i.update({ components: [] });
+      const next = mask ^ (1 << k);
+      return i.update({ components: vpRows(uid, bet, cards, next) });
+    }
+    if (action !== 'draw') return i.update({ components: [] });
+    vpDone.add(i.message.id); if (vpDone.size > 500) vpDone.delete(vpDone.values().next().value);
+    const after = pokerDraw(cards, mask, rng), kind = pokerEval(after), mult = kind ? pokerPay(kind) : 0;
+    const p = mult ? pay(i.guildId, i.user.id, bet * mult, s) : { paid: 0 }, net = p.paid - bet, name = kind ? POKER_PAYS.find((x) => x[0] === kind)[1] : 'なし';
+    await i.update({ embeds: [card(i, s, mult ? GOLD : RED, mult ? `🂡 ポーカー ${name}!` : '🂡 ポーカー 役なし…', `${after.map((c, k) => (mask & (1 << k) ? `✋${pokerCardText(c)}` : `🔄${pokerCardText(c)}`)).join('  ')}\n\n役: **${name}**${mult ? `(×${mult})` : ''}\n\n${mult ? betLine(s, net, p) : `**- ${money(s, bet)}**`}`)], components: vpRows(uid, bet, after, mask, true) });
+  },
+};
+
+export const commands = [baccaratCommand, sicboCommand, pokerCommand, coinCommand, jankenCommand, rouletteCommand, chohanCommand, highlowCommand, keibaCommand, priceIndexCommand, detailCommand, balanceCommand, depositCommand, withdrawCommand, richestCommand, crimeCommand, workCommand, begCommand, bailCommand, chinchiroCommand, slotCommand, blackjackCommand, blackjackEndCommand, heistCommand, shopCommand, useCommand, giveCommand, petCommand, stockCommand, newsCommand, scandalCommand, lotteryCommand, estateCommand, cooldownsCommand, jobCommand, wantedCommand, arrestCommand, marketCommand, releaseCommand, payCommand, balanceEditCommand, cooldownResetCommand];

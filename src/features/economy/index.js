@@ -1,5 +1,5 @@
 import { Events } from 'discord.js';
-import { commands, highlowButton, richestButton, blackjackButton, heistButton, ramenButton, resolveExpiredHeists, holdHeistSweep } from './commands.js';
+import { commands, pokerButton, highlowButton, richestButton, blackjackButton, heistButton, ramenButton, resolveExpiredHeists, holdHeistSweep } from './commands.js';
 import { mountApi } from './api.js';
 import { panelComponent, panelStickItems } from './panels.js';
 import { customComponent, customStickItems } from './custompanels.js';
@@ -34,15 +34,15 @@ export default {
     { id: 'pet', title: 'ペット', emoji: '🐾', commands: ['pet'] },
     { id: 'stock', title: '株', emoji: '📈', commands: ['stock', 'news', 'scandal'] },
     { id: 'lottery', title: '宝くじ', emoji: '🎟️', commands: ['lottery'] },
-    { id: 'gamble', title: 'ギャンブル', emoji: '🎲', commands: ['coin', 'janken', 'chinchiro', 'slot', 'blackjack', 'roulette', 'chohan', 'highlow', 'keiba'] },
+    { id: 'gamble', title: 'ギャンブル', emoji: '🎲', commands: ['baccarat', 'sicbo', 'poker', 'coin', 'janken', 'chinchiro', 'slot', 'blackjack', 'roulette', 'chohan', 'highlow', 'keiba'] },
     { id: 'admin', title: '管理者向け', emoji: '🛠️', commands: ['balance-edit', 'cooldown-reset', 'release', 'blackjack-end'] },
   ],
-  components: [highlowButton, blackjackButton, heistButton, ramenButton, richestButton, panelComponent, customComponent, hubComponent],
+  components: [pokerButton, highlowButton, blackjackButton, heistButton, ramenButton, richestButton, panelComponent, customComponent, hubComponent],
   helpTopics: [{ id: 'crime', label: '犯罪(犯罪・大型犯罪・闇マーケット)', sections: crimeHelp }, { id: 'job', label: '職業(バイト・昇進・指名手配)', sections: jobHelp }, { id: 'life', label: '暮らし(お店・ペット・株・宝くじ・不動産)', sections: lifeHelp }], // /help topic:犯罪 で、犯罪系の説明を全部表示
   help: [
     '管理者が有効にしたサーバーで使えます。`/balance` で残高、`/cooldowns` で待ち時間の一覧、`/deposit` `/withdraw` で銀行、`/richest` でランキング。',
     '稼ぐ: `/work`(バイト: コンビニ・警察・ファーストフード)、`/beg`(乞食)、`/crime`(犯罪: コンビニ・ATM・銀行・宝石・海賊。失敗すると罰金と留置場。`/bail` で保釈)。',
-    '遊ぶ: `/coin`(コイントス) `/janken`(じゃんけん) `/chinchiro` `/slot` `/blackjack` `/roulette`(ルーレット) `/chohan`(丁半) `/highlow`(ハイ&ロー) `/keiba`(競馬)。\n大型犯罪: `/heist`(ミニゲーム。現金輸送車・大型銀行・美術館・カジノ・宝物庫から選び、制限時間内に問題を解けば成功。大金を狙えますが、失敗すると重い罰金と留置場です)。\n闇マーケット: 管理者がオンにしたサーバーでは、犯罪に道具が必要です。`/market list` `/market buy` で買えます。\nパネル: ダッシュボードの「パネル」で、犯罪・バイト・お店のボタンを、チャンネルに置けます(置いたサーバーでは、元のコマンドを廃止できます)。\n株のニュース: `/news`(会社ごとに、最近のニュースを見る)。`/stock holders`(みんなの持ち株と、株の割合)。`/scandal`(お金を払って、不祥事を起こす。管理者がオンにしたサーバーで)。\nくわしい説明: `/detail`(品・闇市の道具・不動産・ペット・株・犯罪・バイトの、1つについての説明。名前は、入力すると、候補が出ます)。\n暮らし: `/shop` `/give`(持っている品を、ほかの人にあげる) `/pet` `/stock` `/lottery` `/estate`(管理者がオンにしたサーバーで使えます。`/help topic:暮らし` で詳しく)。\n昇進・指名手配: `/job`(階級)、`/wanted`(手配書)、`/arrest`(逮捕。警察のバイトを重ねた人)。管理者がオンにしたサーバーで使えます。',
+    '遊ぶ: `/baccarat`(バカラ) `/sicbo`(シックボー) `/poker`(ビデオポーカー) `/coin`(コイントス) `/janken`(じゃんけん) `/chinchiro` `/slot` `/blackjack` `/roulette`(ルーレット) `/chohan`(丁半) `/highlow`(ハイ&ロー) `/keiba`(競馬)。\n大型犯罪: `/heist`(ミニゲーム。現金輸送車・大型銀行・美術館・カジノ・宝物庫から選び、制限時間内に問題を解けば成功。大金を狙えますが、失敗すると重い罰金と留置場です)。\n闇マーケット: 管理者がオンにしたサーバーでは、犯罪に道具が必要です。`/market list` `/market buy` で買えます。\nパネル: ダッシュボードの「パネル」で、犯罪・バイト・お店のボタンを、チャンネルに置けます(置いたサーバーでは、元のコマンドを廃止できます)。\n株のニュース: `/news`(会社ごとに、最近のニュースを見る)。`/stock holders`(みんなの持ち株と、株の割合)。`/scandal`(お金を払って、不祥事を起こす。管理者がオンにしたサーバーで)。\nくわしい説明: `/detail`(品・闇市の道具・不動産・ペット・株・犯罪・バイトの、1つについての説明。名前は、入力すると、候補が出ます)。\n暮らし: `/shop` `/give`(持っている品を、ほかの人にあげる) `/pet` `/stock` `/lottery` `/estate`(管理者がオンにしたサーバーで使えます。`/help topic:暮らし` で詳しく)。\n昇進・指名手配: `/job`(階級)、`/wanted`(手配書)、`/arrest`(逮捕。警察のバイトを重ねた人)。管理者がオンにしたサーバーで使えます。',
   ].join('\n'),
   register({ client, router }) {
     mountApi(router, client);
