@@ -9,7 +9,7 @@ import { crimeOf, jobOf, heistOf, begOf, petCfg, stockCfg, wantedCfg } from './b
 import { shopItems, itemText } from './shop.js';
 import { allItems, getPets, holding, peek, topWanted, jailLeft } from './db.js';
 import { starsOf, bountyOf } from './wanted.js';
-import { marketNow, unitPrice } from './stockmarket.js';
+import { marketNow, unitPrice, sparkline } from './stockmarket.js';
 import { petsOpen, bonusLabel } from './pets.js';
 import { estateOf } from './estate.js';
 import { lotteriesOf, roundOf, drawTimeOf } from './lottery.js';
@@ -108,6 +108,22 @@ const casinoChoices = (id, rate) => ({
   baccarat: [{ label: 'プレイヤー', value: 'player' }, { label: 'バンカー', value: 'banker' }, { label: 'タイ(引き分け。大きな配当)', value: 'tie' }],
   sicbo: [...Object.entries(SICBO_BETS).map(([value, label]) => ({ label, value })), ...[1, 2, 3, 4, 5, 6].map((n) => ({ label: `好きな目: ${n}`, value: `n${n}`, description: '出る目の中にあれば、当たり' }))],
 })[id];
+/** 株パネルの会社の一覧: 会社名の下に、24時間のグラフ(文字)と、いまの株価・上がり下がりを出す(株がオフのときは、名前だけ)。パネルは、数分おきに書き換わる */
+export function stockPanelFields(s, g) {
+  if (!s.stocksEnabled) return chunkFields('会社', companiesOf(s).map((c0, n) => { const c = companyOf(s, c0); return `${n + 1}. ${c.emoji} **${c.ticker}** ${c.name}`; }));
+  const entries = marketNow(s, g).map((m, n) => {
+    const c = companyOf(s, m.company), pct = m.change * 100, arrow = m.change > 0.0005 ? '🔺' : m.change < -0.0005 ? '🔻' : '➖';
+    return `**${n + 1}. ${c.emoji} ${c.ticker}** ${c.name}\n${sparkline(m.spark)}\n${money(s, unitPrice(m.price))} ${arrow} ${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%${m.company.crypto ? ' 💥' : ''}`;
+  });
+  return chunkFields('会社(24時間のグラフ)', entries);
+}
+/** 株パネルを、数分おきに書き換える(株価が動くので)。置いてあって、株がオンのサーバーだけ */
+export async function stockPanelTick(client) {
+  for (const g of client.guilds.cache.keys()) {
+    try { if (panelState(g).stock?.msg && getSettings(g).stocksEnabled) await refreshPanel(client, g, 'stock'); }
+    catch (e) { console.error(`[panel] 株パネルの更新に失敗 (${g}):`, e.message); }
+  }
+}
 /** パネルのメッセージ(埋め込み + ボタン)を作る。品や数字は、いまのサーバーの設定を反映する */
 export function panelMessage(kind, g) {
   const s = getSettings(g), M = (n) => money(s, n);
@@ -154,7 +170,7 @@ export function panelMessage(kind, g) {
   if (kind === 'stock') {
     return {
       embeds: [new EmbedBuilder().setColor(0x2ecc71).setTitle('📈 株パネル').setDescription('架空の会社の株を、売り買いできます。株価は、決まった間隔で動きます。「📰 ニュース」で会社ごとの最近のニュース、「👥 株主」でみんなの持ち株と割合を見られます。')
-        .addFields({ name: '会社', value: companiesOf(s).map((c0, n) => { const c = companyOf(s, c0); return `${n + 1}. ${c.emoji} **${c.ticker}** ${c.name}`; }).join('\n') })],
+        .addFields(...stockPanelFields(s, g))],
       components: [new ActionRowBuilder().addComponents(btn('panel:stock:list', '株価・持ち株', '📈'), btn('panel:stock:news', 'ニュース', '📰', ButtonStyle.Primary), btn('panel:stock:buy', '買う', '🛒', ButtonStyle.Success), btn('panel:stock:sell', '売る', '💰', ButtonStyle.Danger), btn('panel:stock:holders', '株主', '👥')),
         ...(s.scandalEnabled ? [new ActionRowBuilder().addComponents(btn('panel:stock:scandal', '不祥事を起こす', '🤫', ButtonStyle.Danger))] : [])],
     };

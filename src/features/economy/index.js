@@ -1,7 +1,7 @@
 import { Events } from 'discord.js';
 import { commands, pokerButton, highlowButton, richestButton, blackjackButton, heistButton, ramenButton, resolveExpiredHeists, holdHeistSweep } from './commands.js';
 import { mountApi } from './api.js';
-import { panelComponent, panelStickItems } from './panels.js';
+import { panelComponent, panelStickItems, stockPanelTick } from './panels.js';
 import { customComponent, customStickItems } from './custompanels.js';
 import { hubComponent, catStickItems, migrateCatPanels } from './hub.js';
 import { decorateReply } from './decorate.js';
@@ -60,6 +60,7 @@ export default {
       // 宝くじ: 1分ごとに、抽選の時刻を過ぎた回を、抽選して、発表する(起動直後にも1回。止まっていた間の分)
       settleAll(client); setInterval(() => settleAll(client), 60_000).unref?.();
       setInterval(() => boardTick(client), 60_000).unref?.(); setInterval(() => priceTick(client), 60_000).unref?.(); setInterval(() => newspaperTick(client), 60_000).unref?.();
+      setInterval(() => stockPanelTick(client), 5 * 60_000).unref?.(); // 株パネルの、株価とグラフの更新
       indexTick(client, { getSettings, saveSettings }); setInterval(() => indexTick(client, { getSettings, saveSettings }), 60_000).unref?.(); // 物価指数の自動の変動
     });
   },
