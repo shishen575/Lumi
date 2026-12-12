@@ -1435,7 +1435,7 @@ export const pokerCommand = {
     const bet = await takeBet(i, s); if (!bet) return;
     collect(i.guildId, i.user.id, bet, s);
     const cards = pokerDeal(rng), kind = pokerEval(cards);
-    await i.reply({ embeds: [card(i, s, BLUE, '🂡 ビデオポーカー', `残したいカードを、ボタンで選んで(✋ がつきます)、「交換する」を押してください。残さなかったカードは、引き直します。交換は、1回だけです。\n\nいまの役: **${kind ? POKER_PAYS.find((x) => x[0] === kind)[1] : 'なし'}**\n賭け金 ${money(s, bet)}(すでに預かっています)\n-# 配当表: ${vpTable()}`)], components: vpRows(i.user.id, bet, cards, 0) });
+    await i.reply({ embeds: [card(i, s, BLUE, '♠️ ビデオポーカー', `残したいカードを、ボタンで選んで(✋ がつきます)、「交換する」を押してください。残さなかったカードは、引き直します。交換は、1回だけです。\n\nいまの役: **${kind ? POKER_PAYS.find((x) => x[0] === kind)[1] : 'なし'}**\n賭け金 ${money(s, bet)}(すでに預かっています)\n-# 配当表: ${vpTable()}`)], components: vpRows(i.user.id, bet, cards, 0) });
   },
 };
 const vpDone = new Set();
@@ -1456,7 +1456,7 @@ export const pokerButton = {
     vpDone.add(i.message.id); if (vpDone.size > 500) vpDone.delete(vpDone.values().next().value);
     const after = pokerDraw(cards, mask, rng), kind = pokerEval(after), mult = kind ? pokerPay(kind) : 0;
     const p = mult ? pay(i.guildId, i.user.id, bet * mult, s) : { paid: 0 }, net = p.paid - bet, name = kind ? POKER_PAYS.find((x) => x[0] === kind)[1] : 'なし';
-    await i.update({ embeds: [card(i, s, mult ? GOLD : RED, mult ? `🂡 ポーカー ${name}!` : '🂡 ポーカー 役なし…', `${after.map((c, k) => (mask & (1 << k) ? `✋${pokerCardText(c)}` : `🔄${pokerCardText(c)}`)).join('  ')}\n\n役: **${name}**${mult ? `(×${mult})` : ''}\n\n${mult ? betLine(s, net, p) : `**- ${money(s, bet)}**`}`)], components: vpRows(uid, bet, after, mask, true) });
+    await i.update({ embeds: [card(i, s, mult ? GOLD : RED, mult ? `♠️ ポーカー ${name}!` : '♠️ ポーカー 役なし…', `${after.map((c, k) => (mask & (1 << k) ? `✋${pokerCardText(c)}` : `🔄${pokerCardText(c)}`)).join('  ')}\n\n役: **${name}**${mult ? `(×${mult})` : ''}\n\n${mult ? betLine(s, net, p) : `**- ${money(s, bet)}**`}`)], components: vpRows(uid, bet, after, mask, true) });
   },
 };
 

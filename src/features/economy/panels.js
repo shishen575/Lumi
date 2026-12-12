@@ -97,7 +97,7 @@ const CASINO_GAMES = [
   { id: 'janken', name: 'じゃんけん', emoji: '✌️', desc: 'ボットと勝負(あいこは戻る)', cmd: () => jankenCommand, field: 'hand' },
   { id: 'baccarat', name: 'バカラ', emoji: '🎴', desc: 'プレイヤー・バンカー・タイ', cmd: () => baccaratCommand, field: 'on' },
   { id: 'sicbo', name: 'シックボー', emoji: '🎲', desc: 'サイコロ3つで、大小・ぞろ目・目', cmd: () => sicboCommand, field: 'on' },
-  { id: 'poker', name: 'ビデオポーカー', emoji: '🂡', desc: '残すカードを選んで、1回交換', cmd: () => pokerCommand },
+  { id: 'poker', name: 'ビデオポーカー', emoji: '♠️', desc: '残すカードを選んで、1回交換', cmd: () => pokerCommand },
 ];
 /** 賭け先の選択肢: [{ label, value }]。value は、コマンドの値(ルーレットの数字・シックボーの目は、あとで数字を聞く) */
 const casinoChoices = (id, rate) => ({
