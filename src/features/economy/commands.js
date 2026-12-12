@@ -27,7 +27,7 @@ import { estateCfg, stockCfg, petCfg, toolCfg, timeoutCfg, ramenCfg, shiftCfg, c
 import { starsOf, stars as starText, bountyOf, chanceDelta } from './wanted.js';
 import { ITEMS, itemById, toolFor, priceOf, marketRate } from './market.js';
 import { INDEX_TARGETS } from './priceindex.js';
-import { payoutFor, multFor, ROULETTE_BETS, spinRoulette, rouletteBet, roulEmoji, rollChohan, CHOHAN_PROB, drawCard, cardName, hlMult, drawPlayableCard, hlResolve, HORSES, horseOf, runRace, flipCoin, COIN_PROB, HANDS, jankenResult, jankenBot, jankenMult, baccaratPlay, baccaratOdds, BACC_PROB, rollSicbo, sicboWins, sicboProb, sicboIsTriple, SICBO_BETS, POKER_PAYS, pokerCardText, pokerEval, pokerPay, pokerDeal, pokerDraw } from './gambling.js';
+import { payoutFor, multFor, ROULETTE_BETS, spinRoulette, rouletteBet, roulEmoji, drawCard, cardName, hlMult, drawPlayableCard, hlResolve, HORSES, horseOf, runRace, flipCoin, COIN_PROB, HANDS, jankenResult, jankenBot, jankenMult, baccaratPlay, baccaratOdds, BACC_PROB, rollSicbo, sicboWins, sicboProb, sicboIsTriple, SICBO_BETS, POKER_PAYS, pokerCardText, pokerEval, pokerPay, pokerDeal, pokerDraw } from './gambling.js';
 import { CRIMES, JOBS, resolveCrime, resolveWork, resolveBeg } from './jobs.js';
 import { HEISTS, heistKey, makeSteps, heistReward, heistBase, heistFine } from './heist.js';
 
@@ -1276,7 +1276,7 @@ export const priceIndexCommand = {
   },
 };
 
-/* ================= 新しいギャンブル: ルーレット・丁半・ハイ&ロー・競馬 ================= */
+/* ================= 新しいギャンブル: ルーレット・ハイ&ロー・競馬 ================= */
 /** 賭け金の確認(ボタンから、あとで賭けるとき用。理由を文字で返す。問題なければ null) */
 function betProblem(i, s, bet) {
   if (!Number.isInteger(bet) || bet < 10) return '賭けられるのは、10以上です。';
@@ -1308,20 +1308,6 @@ export const rouletteCommand = {
     const { p, net } = settleBet(i, s, bet, total);
     const head = `🎡 ${roulEmoji(n)} **${n}**\n賭け方: **${B.label}**(当たる確率 ${pctText(B.prob)} ・ 配当 ${mText(multFor(B.prob, s.payoutRate))})`;
     await i.reply({ embeds: [card(i, s, won ? GOLD : RED, won ? '🎡 ルーレット 当たり!' : '🎡 ルーレット はずれ…', `${head}\n\n${won ? betLine(s, net, p) : `**- ${money(s, bet)}**`}`)] });
-  },
-};
-
-export const chohanCommand = {
-  data: guildOnly(new SlashCommandBuilder().setName('chohan').setDescription('丁半(サイコロ2つの合計が、偶数か奇数かを当てる。偶数 = 丁、奇数 = 半)')
-    .addIntegerOption((o) => o.setName('bet').setDescription('賭け金').setRequired(true).setMinValue(10))
-    .addStringOption((o) => o.setName('side').setDescription('合計は、偶数? 奇数?').setRequired(true).addChoices({ name: '偶数だと思う(丁)', value: 'cho' }, { name: '奇数だと思う(半)', value: 'han' }))),
-  async execute(i, rng = rnd) {
-    const s = await open(i); if (!s) return;
-    const bet = await takeBet(i, s); if (!bet) return;
-    const side = i.options.getString('side', true), r = rollChohan(rng), won = r.side === side;
-    const { p, net } = settleBet(i, s, bet, won ? payoutFor(bet, CHOHAN_PROB, s.payoutRate, rng) : 0);
-    const name = (x) => (x === 'cho' ? '偶数(丁)' : '奇数(半)');
-    await i.reply({ embeds: [card(i, s, won ? GOLD : RED, won ? '🎲 丁半 当たり!' : '🎲 丁半 はずれ…', `${r.dice.map((d) => DICE[d - 1]).join(' ')}  合計 **${r.sum}** → **${name(r.side)}**\nあなたの予想: **${name(side)}**(当たれば、賭け金が約2倍。配当 ${mText(multFor(CHOHAN_PROB, s.payoutRate))})\n\n${won ? betLine(s, net, p) : `**- ${money(s, bet)}**`}`)] });
   },
 };
 
@@ -1474,4 +1460,4 @@ export const pokerButton = {
   },
 };
 
-export const commands = [baccaratCommand, sicboCommand, pokerCommand, coinCommand, jankenCommand, rouletteCommand, chohanCommand, highlowCommand, keibaCommand, priceIndexCommand, detailCommand, balanceCommand, depositCommand, withdrawCommand, richestCommand, crimeCommand, workCommand, begCommand, bailCommand, chinchiroCommand, slotCommand, blackjackCommand, blackjackEndCommand, heistCommand, shopCommand, useCommand, giveCommand, petCommand, stockCommand, newsCommand, scandalCommand, lotteryCommand, estateCommand, cooldownsCommand, jobCommand, wantedCommand, arrestCommand, marketCommand, releaseCommand, payCommand, balanceEditCommand, cooldownResetCommand];
+export const commands = [baccaratCommand, sicboCommand, pokerCommand, coinCommand, jankenCommand, rouletteCommand, highlowCommand, keibaCommand, priceIndexCommand, detailCommand, balanceCommand, depositCommand, withdrawCommand, richestCommand, crimeCommand, workCommand, begCommand, bailCommand, chinchiroCommand, slotCommand, blackjackCommand, blackjackEndCommand, heistCommand, shopCommand, useCommand, giveCommand, petCommand, stockCommand, newsCommand, scandalCommand, lotteryCommand, estateCommand, cooldownsCommand, jobCommand, wantedCommand, arrestCommand, marketCommand, releaseCommand, payCommand, balanceEditCommand, cooldownResetCommand];

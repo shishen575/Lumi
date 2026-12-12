@@ -1,6 +1,6 @@
 import { rnd, roundProb } from './games.js';
 /**
- * 新しいギャンブル(ルーレット・丁半・ハイ&ロー・競馬)の、確率と配当。
+ * 新しいギャンブル(ルーレット・ハイ&ロー・競馬)の、確率と配当。
  * どれも「当たる確率 p」から、配当の倍率を m = 還元率 ÷ p と決める(還元率 = 賭け金に対して、平均で戻る割合。サーバーの設定 payoutRate)。
  * なので、どの賭け方を選んでも、長い目で見た戻りは、同じになる(還元率 95% なら、賭け金の95%)。
  */
@@ -25,10 +25,6 @@ export function rouletteBet(kind, number = null) {
   const b = ROULETTE_BETS[kind] ?? ROULETTE_BETS.red; return { label: b.label, win: b.win, prob: b.count / 37 };
 }
 export const ROULETTE_NUMBERS = range(0, 36);
-
-/* ---------- 丁半(サイコロ2つ。合計が偶数 = 丁、奇数 = 半)---------- */
-export const rollChohan = (rng = rnd) => { const a = 1 + Math.floor(rng() * 6), b = 1 + Math.floor(rng() * 6); return { dice: [a, b], sum: a + b, side: (a + b) % 2 === 0 ? 'cho' : 'han' }; };
-export const CHOHAN_PROB = 0.5; // 2つの合計は、偶数と奇数が、ちょうど半分ずつ(18通りずつ)
 
 /* ---------- ハイ&ロー(カード 1〜13)---------- */
 export const drawCard = (rng = rnd) => 1 + Math.floor(rng() * 13);
