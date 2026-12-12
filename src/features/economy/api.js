@@ -40,7 +40,7 @@ export function mountApi(router, client = null) {
   // お店・ペット・株・宝くじ・不動産の設定画面に必要な、固定の情報
   router.get('/extras-meta', (req, res) => res.json({
     fx: FX_LABELS, slots: SLOTS, maxShop: MAX_SHOP_ITEMS, defaultShop: DEFAULT_SHOP, maxEvents: MAX_EVENTS, defaultEvents: DEFAULT_EVENTS, maxPets: MAX_PETS, defaultPets: DEFAULT_PETS, petFx: PET_FX_KEYS,
-    maxCustomStocks: MAX_CUSTOM_STOCKS, companies: COMPANIES.map((c) => ({ id: c.id, base: c.base, blurb: c.blurb })), volLabels: VOL_LABELS, volLevels: VOL_LEVELS, defaultNames: DEFAULT_NAMES, defaultLevels: DEFAULT_LEVELS,
+    maxCustomStocks: MAX_CUSTOM_STOCKS, companies: COMPANIES.map((c) => ({ id: c.id, base: c.base, blurb: c.blurb, crypto: !!c.crypto })), volLabels: VOL_LABELS, volLevels: VOL_LEVELS, defaultNames: DEFAULT_NAMES, defaultLevels: DEFAULT_LEVELS,
     indexTargets: INDEX_TARGETS, maxLotteries: MAX_LOTTERIES, defaultLottery: DEFAULT_LOTTERY, maxProperties: MAX_PROPERTIES, defaultEstate: DEFAULT_ESTATE,
   }));
   // ゲームバランス: 変えられる数字の一覧(初期値・いまの値)と、保存

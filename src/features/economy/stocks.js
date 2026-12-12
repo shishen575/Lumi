@@ -12,6 +12,15 @@ export const COMPANIES = [
   { id: 'c3', ticker: 'PET', name: 'ペットワールド', emoji: '🐾', base: 800, level: 6, drift: 0.0001, blurb: '成長中の会社' },
   { id: 'c4', ticker: 'GEM', name: 'きらめきジュエル', emoji: '💎', base: 2000, level: 7, drift: 0.0000, blurb: '高級品を扱う' },
   { id: 'c5', ticker: 'YAMI', name: '闇市商事', emoji: '🕶️', base: 300, level: 9, drift: -0.0001, blurb: '怪しい会社' },
+  { id: 'c6', ticker: 'FUJI', name: '富士ロボティクス', emoji: '🤖', base: 1500, level: 6, drift: 0.0002, blurb: 'ロボット開発のベンチャー' },
+  { id: 'c7', ticker: 'NEKO', name: 'ねこカフェ商会', emoji: '😺', base: 400, level: 4, drift: 0.0001, blurb: '癒やしのカフェチェーン' },
+  { id: 'c8', ticker: 'SKY', name: '空飛ぶ運送', emoji: '✈️', base: 1200, level: 5, drift: 0.0001, blurb: '空の宅配便' },
+  { id: 'c9', ticker: 'FARM', name: 'みのり農園', emoji: '🌾', base: 250, level: 2, drift: 0.0000, blurb: 'どっしり堅実な農業' },
+  { id: 'c10', ticker: 'GAME', name: 'ドキドキゲームス', emoji: '🎮', base: 900, level: 8, drift: 0.0000, blurb: 'ヒットで跳ねるゲーム会社' },
+  // 仮想通貨(株より、ずっと荒い。volMult = 値動きの倍率 / revert = 基準の価格への戻りの弱さ(小さいほど、遠くへ行ける)/ range = 基準に対する、価格の下限・上限)
+  { id: 'c11', ticker: 'LMC', name: 'ルミコイン', emoji: '🪙', base: 500, level: 10, drift: 0.0003, blurb: '仮想通貨。荒い値動き', crypto: true, volMult: 2, revert: 0.006, range: [0.05, 20] },
+  { id: 'c12', ticker: 'BTX', name: 'ビットX', emoji: '₿', base: 5000, level: 9, drift: 0.0002, blurb: '仮想通貨の王様', crypto: true, volMult: 1.6, revert: 0.005, range: [0.05, 20] },
+  { id: 'c13', ticker: 'NYAN', name: 'ニャンコイン', emoji: '🐈', base: 50, level: 10, drift: 0.0000, blurb: 'ネタ仮想通貨。天国か地獄', crypto: true, volMult: 2.6, revert: 0.004, range: [0.02, 40] },
 ];
 export const DEFAULT_LEVELS = Object.fromEntries(COMPANIES.map((c) => [c.id, c.level]));
 export const sanitizeLevels = (input, current = DEFAULT_LEVELS) => Object.fromEntries(COMPANIES.map((c) => {
@@ -97,6 +106,14 @@ export const DEFAULT_EVENTS = [
   E('ev_c4d', 10, '大物俳優が着用して、完売', 'c4', 2), E('ev_c4e', -8, '産地の偽装が、発覚', 'c4', 1), E('ev_c4f', 8, '王室御用達に、選ばれる', 'c4', 1),
   E('ev_c5a', -15, '闇取引が、摘発された!', 'c5', 1), E('ev_c5b', 13, '裏で、大もうけの噂', 'c5', 1), E('ev_c5c', -10, '内部告発で、裏帳簿が明らかに', 'c5', 1),
   E('ev_c5d', 11, '大物のバックが、付いた', 'c5', 1), E('ev_c5e', -7, '税務調査で、追徴課税', 'c5', 2), E('ev_c5f', -12, '幹部が、逮捕された', 'c5', 1),
+  E('ev_c6a', 12, '人型ロボットが、大ヒット', 'c6', 2), E('ev_c6b', -9, 'ロボットが暴走して、事故', 'c6', 1), E('ev_c6c', 9, '工場の自動化に、大型受注', 'c6', 2), E('ev_c6d', -6, '開発の遅れを、発表', 'c6', 2),
+  E('ev_c7a', 8, '猫の動画が、バズった', 'c7', 2), E('ev_c7b', -5, '看板猫が、脱走して大騒ぎ', 'c7', 2), E('ev_c7c', 7, '全国に、新店舗をオープン', 'c7', 2), E('ev_c7d', -6, '衛生検査で、指導を受ける', 'c7', 1),
+  E('ev_c8a', 9, '新しい航路を、開設', 'c8', 2), E('ev_c8b', -10, '悪天候で、大量の欠航', 'c8', 2), E('ev_c8c', -9, '荷物の紛失が、相次ぐ', 'c8', 1), E('ev_c8d', 8, '大手通販と、提携を発表', 'c8', 2),
+  E('ev_c9a', 7, '豊作で、出荷が大増加', 'c9', 2), E('ev_c9b', -7, '冷夏で、収穫が大不作', 'c9', 2), E('ev_c9c', 6, '有名シェフが、産地に指名', 'c9', 2), E('ev_c9d', -5, '害虫が、大量発生', 'c9', 2),
+  E('ev_c10a', 15, '新作が、世界的な大ヒット', 'c10', 2), E('ev_c10b', -14, '発売したゲームが、バグだらけで炎上', 'c10', 2), E('ev_c10c', 11, 'eスポーツ大会の、公式タイトルに', 'c10', 2), E('ev_c10d', -9, '人気シリーズの、終了を発表', 'c10', 1),
+  E('ev_c11a', 25, '大手が、決済に採用を発表', 'c11', 2), E('ev_c11b', -25, '取引所が、ハッキングされた', 'c11', 2), E('ev_c11c', 18, '著名人が、「買った」と投稿', 'c11', 2), E('ev_c11d', -20, '規制強化の、うわさが拡散', 'c11', 2),
+  E('ev_c12a', 30, '大型の運用商品が、承認された', 'c12', 1), E('ev_c12b', -30, '大口の保有者が、一斉に売却', 'c12', 1), E('ev_c12c', 20, '国が、準備資産に採用', 'c12', 1), E('ev_c12d', -22, '採掘の規制で、供給に不安', 'c12', 2),
+  E('ev_c13a', 45, 'SNSで、猫ブームが大爆発!', 'c13', 2), E('ev_c13b', -40, '開発者が、突然いなくなった', 'c13', 2), E('ev_c13c', 35, '有名インフルエンサーが、連呼', 'c13', 2), E('ev_c13d', -35, '大口が、利益確定で売り抜け', 'c13', 2),
 ];
 const evClean = (x, n) => String(x ?? '').replace(/[\r\n<>@`*_~|]/g, '').trim().slice(0, n);
 /** 出来事のリストを、正しい形に直す(最大40件。割合は ±1〜50%)。空のリストや不正な入力は、いまのまま(全部オフにするときは、各項目の「有効」をオフにする) */
@@ -143,24 +160,26 @@ export function eventAt(guild, companyId, tick, stepFactor = 1, news = DEFAULT_N
  *   level: 変動の10段階(1〜10)/ volScale: サーバー全体の倍率 / stepFactor: 更新間隔 ÷ 15分(間隔が短いほど、1回の動きは小さい)
  */
 export function nextPrice(guild, c, tick, prev, { level = c.level, volScale = 1, stepFactor = 1, news = DEFAULT_NEWS } = {}) {
-  const vol = VOL_LEVELS[Math.min(10, Math.max(1, level)) - 1] * volScale;
+  const vol = VOL_LEVELS[Math.min(10, Math.max(1, level)) - 1] * volScale * (c.volMult ?? 1);
   const r = mulberry(hash(`px:${guild}:${c.id}:${tick}`));
-  let ret = (c.drift - REVERT * Math.log(prev / c.base)) * stepFactor + vol * Math.sqrt(stepFactor) * gauss(r);
+  let ret = (c.drift - (c.revert ?? REVERT) * Math.log(prev / c.base)) * stepFactor + vol * Math.sqrt(stepFactor) * gauss(r);
   const ev = eventAt(guild, c.id, tick, stepFactor, news);
   if (ev) ret += Math.log(1 + ev.pct / 100); // 出来事で、決まった割合だけ動く
-  return Math.min(c.base * 6, Math.max(c.base * 0.15, prev * Math.exp(ret)));
+  const [lo, hi] = c.range ?? [0.15, 6];
+  return Math.min(c.base * hi, Math.max(c.base * lo, prev * Math.exp(ret)));
 }
 /**
  * 1つ後の価格から、1つ前の時刻の価格を、さかのぼって決める(履歴が24時間に足りないときに、過去のぶんを作る)。
  * 同じ乱数(その時刻の動き)を使い、逆向きに戻すので、いまの価格とつながる。ほぼ正確(平均への戻りの小さな項は、無視する)
  */
 export function prevPrice(guild, c, tick, price, { level = c.level, volScale = 1, stepFactor = 1, news = DEFAULT_NEWS } = {}) {
-  const vol = VOL_LEVELS[Math.min(10, Math.max(1, level)) - 1] * volScale;
+  const vol = VOL_LEVELS[Math.min(10, Math.max(1, level)) - 1] * volScale * (c.volMult ?? 1);
   const r = mulberry(hash(`px:${guild}:${c.id}:${tick}`));
   let ret = vol * Math.sqrt(stepFactor) * gauss(r);
   const ev = eventAt(guild, c.id, tick, stepFactor, news);
   if (ev) ret += Math.log(1 + ev.pct / 100); // 出来事で、決まった割合だけ動く
-  return Math.min(c.base * 6, Math.max(c.base * 0.15, price / Math.exp(ret)));
+  const [lo, hi] = c.range ?? [0.15, 6];
+  return Math.min(c.base * hi, Math.max(c.base * lo, price / Math.exp(ret)));
 }
 /** 上がった・下がった・変わらない、の矢印(上がったら 🔺、下がったら 🔻) */
 export const trendArrow = (change) => (change > 0.0005 ? '🔺' : change < -0.0005 ? '🔻' : '➖');

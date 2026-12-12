@@ -270,7 +270,7 @@ Dash.registerTab({
               <div class="field"><label class="f">グラフを出すチャンネル</label><select id="bch"><option value="">出さない</option>${chans.map((c) => `<option value="${c.id}" ${st.stockChannelId === c.id ? 'selected' : ''}>#${esc(c.name)}</option>`).join('')}</select></div>
               <div class="field"><label class="f">出す間隔</label><select id="bmin">${[5, 10, 30, 60, 180, 360, 720, 1440].map((m) => `<option value="${m}" ${st.stockBoardMin === m ? 'selected' : ''}>${m >= 60 ? m / 60 + '時間' : m + '分'}ごと</option>`).join('')}</select></div></div>
             <label class="sw"><input type="checkbox" id="bedit" ${st.stockBoardEdit ? 'checked' : ''}><i></i><span><b>最新の1つだけ、いつも一番下に出す</b><small>前のグラフは、書き換えるか、消します(いつも、チャンネルの一番下に、最新が来ます)。オフにすると、毎回、新しく出して、前のグラフを残します</small></span></label></div>
-          ${meta.companies.map((c) => `<div class="card" data-c="${c.id}"><div class="card-h"><h2>${esc(names[c.id].emoji)} ${esc(names[c.id].ticker)} <span class="mut small">基準 ${c.base.toLocaleString()} ・ ${esc(c.blurb)}</span></h2></div>
+          ${meta.companies.map((c) => `<div class="card" data-c="${c.id}"><div class="card-h"><h2>${esc(names[c.id].emoji)} ${esc(names[c.id].ticker)} ${c.crypto ? '<span class="mut small">💥 仮想通貨</span> ' : ''}<span class="mut small">基準 ${c.base.toLocaleString()} ・ ${esc(c.blurb)}</span></h2></div>
             <div class="grid2">
               <div class="field"><label class="f">会社の名前</label><input class="s-name" type="text" maxlength="16" value="${esc(names[c.id].name)}"></div>
               <div class="field"><label class="f">ティッカー(英数字2〜6文字)</label><input class="s-tick" type="text" maxlength="6" value="${esc(names[c.id].ticker)}"></div>

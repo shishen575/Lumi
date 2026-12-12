@@ -2,7 +2,7 @@ import { getKV, setKV } from '../../core/db.js';
 import { DEFAULT_RANKS, sanitizeRanks } from './ranks.js';
 import { sanitizeBalance } from './balance.js';
 import { DEFAULT_NAMES, sanitizeNames, DEFAULT_LEVELS, sanitizeLevels, DEFAULT_EVENTS, sanitizeEvents, sanitizeCustomStocks } from './stocks.js';
-import { DEFAULT_PETS, sanitizePets } from './pets.js';
+import { DEFAULT_PETS, sanitizePets, PETS_VER, MAX_PETS } from './pets.js';
 import { DEFAULT_SHOP, sanitizeShopItems } from './shop.js';
 import { DEFAULT_LOTTERY, sanitizeLotteries } from './lottery.js';
 import { DEFAULT_ESTATE, sanitizeEstate } from './estate.js';
@@ -62,6 +62,10 @@ export const getSettings = (guildId) => {
   if (Array.isArray(s.estate)) s.estate = s.estate.map((p) => ({ petSlots: 1, ...p })); // あとから増えた項目(ペット枠)は、初期値で補う
   s.stockNames = { ...DEFAULT_NAMES, ...s.stockNames };
   s.stockLevels = { ...DEFAULT_LEVELS, ...s.stockLevels };
+  if ((s.petsVer ?? 1) < PETS_VER && Array.isArray(s.petSpecies)) { // あとから増えた初期のペット(17番目から)を、足す(消した種類は、設定を保存したときから、足されない)
+    const have = new Set(s.petSpecies.map((x) => x.id));
+    s.petSpecies = [...s.petSpecies, ...DEFAULT_PETS.slice(16).filter((x) => !have.has(x.id))].slice(0, MAX_PETS);
+  }
   s.priceIndex = { ...DEFAULT_INDEX, ...s.priceIndex };
   s.jobRanks = { ...DEFAULT_RANKS, ...s.jobRanks }; // あとから増えた職業(ラーメン屋など)の階級は、初期値で補う
   return s;
@@ -115,6 +119,7 @@ export function saveSettings(guildId, s) {
     workChannelGimmick: s.workChannelGimmick === undefined ? cur.workChannelGimmick : (/^\d{15,25}$/.test(String(s.workChannelGimmick ?? '')) ? String(s.workChannelGimmick) : null),
     workStickSec: s.workStickSec === undefined ? cur.workStickSec : clamp(s.workStickSec, 5, 600, DEFAULTS.workStickSec),
     arrestPick: s.arrestPick === undefined ? cur.arrestPick : (['either', 'auto', 'list'].includes(s.arrestPick) ? s.arrestPick : DEFAULTS.arrestPick),
+    petsVer: PETS_VER,
     priceIndex: s.priceIndex === undefined ? cur.priceIndex : sanitizeIndex(s.priceIndex, cur.priceIndex),
     arrestMinShifts: s.arrestMinShifts === undefined ? cur.arrestMinShifts : clamp(s.arrestMinShifts, 0, 1000, DEFAULTS.arrestMinShifts),
   };

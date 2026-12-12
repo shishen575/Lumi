@@ -27,6 +27,7 @@ import { estateCfg, stockCfg, petCfg, toolCfg, timeoutCfg, ramenCfg, shiftCfg, c
 import { starsOf, stars as starText, bountyOf, chanceDelta } from './wanted.js';
 import { ITEMS, itemById, toolFor, priceOf, marketRate } from './market.js';
 import { INDEX_TARGETS } from './priceindex.js';
+import { payoutFor, multFor, ROULETTE_BETS, spinRoulette, rouletteBet, roulEmoji, rollChohan, CHOHAN_PROB, drawCard, cardName, hlMult, drawPlayableCard, hlResolve, HORSES, horseOf, runRace } from './gambling.js';
 import { CRIMES, JOBS, resolveCrime, resolveWork, resolveBeg } from './jobs.js';
 import { HEISTS, heistKey, makeSteps, heistReward, heistBase, heistFine } from './heist.js';
 
@@ -1039,7 +1040,7 @@ export const scandalCommand = {
     marketNow(s, g, now); // 株価を、いままで進める
     if (!collect(g, u, cfg.scandalCost, s)) return refuse(i, `お金が足りません。(費用 ${money(s, cfg.scandalCost)} / 手持ち ${money(s, Math.max(0, wallet(i)))})`);
     const bad = (s.newsEvents ?? []).filter((e) => e.enabled && e.pct < 0 && (!e.company || e.company === c0.id)), text = bad.length ? bad[Math.floor(rng() * bad.length)].text : '不祥事が、発覚';
-    const last = lastStockRow(g, c0.id), before = last.price, after = Math.max(c0.base * 0.15, before * (1 - cfg.scandalDrop));
+    const last = lastStockRow(g, c0.id), before = last.price, after = Math.max(c0.base * (c0.range?.[0] ?? 0.15), before * (1 - cfg.scandalDrop));
     shockStock(g, c0.id, after); // 最新の株価を、書き換える(このあとの値動きは、この値段から続く)
     const caught = rng() < cfg.scandalCatch, who = i.member?.displayName ?? i.user.username;
     let tick = Math.floor(now / 60000); while (Number(addNews(g, c0.id, tick, false, caught ? `${text}(${who}の仕業と判明)` : `${text}(何者かが、仕掛けた?)`, before, after, s.newsChannelId ? 0 : 1).changes) === 0) tick++; // 新聞に、載る(同じ分に、ほかのニュースがあれば、1分ずらす)
@@ -1275,4 +1276,101 @@ export const priceIndexCommand = {
   },
 };
 
-export const commands = [priceIndexCommand, detailCommand, balanceCommand, depositCommand, withdrawCommand, richestCommand, crimeCommand, workCommand, begCommand, bailCommand, chinchiroCommand, slotCommand, blackjackCommand, blackjackEndCommand, heistCommand, shopCommand, useCommand, giveCommand, petCommand, stockCommand, newsCommand, scandalCommand, lotteryCommand, estateCommand, cooldownsCommand, jobCommand, wantedCommand, arrestCommand, marketCommand, releaseCommand, payCommand, balanceEditCommand, cooldownResetCommand];
+/* ================= 新しいギャンブル: ルーレット・丁半・ハイ&ロー・競馬 ================= */
+/** 賭け金の確認(ボタンから、あとで賭けるとき用。理由を文字で返す。問題なければ null) */
+function betProblem(i, s, bet) {
+  if (!Number.isInteger(bet) || bet < 10) return '賭けられるのは、10以上です。';
+  const limit = Math.round(s.maxBet * Math.max(0, 1 + userFx(s, i.guildId, i.user.id).betLimit));
+  if (bet > limit) return `賭けられるのは、最大 ${money(s, limit)} までです。`;
+  if (wallet(i) < bet) return `手持ちが足りません。(所持金 ${money(s, wallet(i))})`;
+  return null;
+}
+/** 賭け金を預けて、結果の合計(賭け金を含む)を払う。戻り値: { paid, net, p } */
+function settleBet(i, s, bet, total) {
+  collect(i.guildId, i.user.id, bet, s);
+  const p = total > 0 ? pay(i.guildId, i.user.id, total, s) : { paid: 0 };
+  return { p, net: p.paid - bet };
+}
+const betLine = (s, net, p) => (net > 0 ? `**+ ${money(s, net)}**${shortNote(s, p)}` : net === 0 ? `賭け金が戻りました${shortNote(s, p)}` : `**- ${money(s, -net)}**${shortNote(s, p)}`);
+const pctText = (x) => `${(x * 100).toFixed(x < 0.1 ? 1 : 0)}%`;
+const mText = (m) => `×${m.toFixed(2).replace(/\.?0+$/, '')}`;
+
+export const rouletteCommand = {
+  data: guildOnly(new SlashCommandBuilder().setName('roulette').setDescription('ルーレット(0〜36)。色・偶奇・数字などに賭けます')
+    .addIntegerOption((o) => o.setName('bet').setDescription('賭け金').setRequired(true).setMinValue(10))
+    .addStringOption((o) => o.setName('on').setDescription('賭け方(省略すると、赤)').addChoices(...Object.entries(ROULETTE_BETS).map(([value, b]) => ({ name: b.label, value }))))
+    .addIntegerOption((o) => o.setName('number').setDescription('数字を当てる(0〜36。決めると、「賭け方」より、こちらが優先。当たると、大きな配当)').setMinValue(0).setMaxValue(36))),
+  async execute(i, rng = rnd) {
+    const s = await open(i); if (!s) return;
+    const bet = await takeBet(i, s); if (!bet) return;
+    const pick = i.options.getInteger('number'), B = rouletteBet(i.options.getString('on') ?? 'red', pick);
+    const n = spinRoulette(rng), won = B.win(n), total = won ? payoutFor(bet, B.prob, s.payoutRate, rng) : 0;
+    const { p, net } = settleBet(i, s, bet, total);
+    const head = `🎡 ${roulEmoji(n)} **${n}**\n賭け方: **${B.label}**(当たる確率 ${pctText(B.prob)} ・ 配当 ${mText(multFor(B.prob, s.payoutRate))})`;
+    await i.reply({ embeds: [card(i, s, won ? GOLD : RED, won ? '🎡 ルーレット 当たり!' : '🎡 ルーレット はずれ…', `${head}\n\n${won ? betLine(s, net, p) : `**- ${money(s, bet)}**`}`)] });
+  },
+};
+
+export const chohanCommand = {
+  data: guildOnly(new SlashCommandBuilder().setName('chohan').setDescription('丁半(サイコロ2つの合計が、偶数なら丁・奇数なら半)')
+    .addIntegerOption((o) => o.setName('bet').setDescription('賭け金').setRequired(true).setMinValue(10))
+    .addStringOption((o) => o.setName('side').setDescription('丁(偶数)か、半(奇数)か').setRequired(true).addChoices({ name: '丁(合計が偶数)', value: 'cho' }, { name: '半(合計が奇数)', value: 'han' }))),
+  async execute(i, rng = rnd) {
+    const s = await open(i); if (!s) return;
+    const bet = await takeBet(i, s); if (!bet) return;
+    const side = i.options.getString('side', true), r = rollChohan(rng), won = r.side === side;
+    const { p, net } = settleBet(i, s, bet, won ? payoutFor(bet, CHOHAN_PROB, s.payoutRate, rng) : 0);
+    const name = (x) => (x === 'cho' ? '丁(偶数)' : '半(奇数)');
+    await i.reply({ embeds: [card(i, s, won ? GOLD : RED, won ? '🎲 丁半 当たり!' : '🎲 丁半 はずれ…', `${r.dice.map((d) => DICE[d - 1]).join(' ')}  合計 **${r.sum}** → **${name(r.side)}**\nあなた: **${name(side)}**(配当 ${mText(multFor(CHOHAN_PROB, s.payoutRate))})\n\n${won ? betLine(s, net, p) : `**- ${money(s, bet)}**`}`)] });
+  },
+};
+
+/* ハイ&ロー: カードを1枚見せて、次のカードが、高いか低いかを当てる。賭け金は、ボタンを押した時点で預かる */
+const hlButtons = (s, card_, bet, uid) => {
+  const mk = (dir, label, emoji) => { const m = hlMult(card_, dir, s.payoutRate); return new ButtonBuilder().setCustomId(`eco:hl:${uid}:${bet}:${card_}:${dir}`).setLabel(m ? `${label} ${mText(m)}` : label).setEmoji(emoji).setStyle(ButtonStyle.Primary).setDisabled(!m); };
+  return [new ActionRowBuilder().addComponents(mk('high', 'ハイ(高い)', '⬆️'), mk('low', 'ロー(低い)', '⬇️'))];
+};
+export const highlowCommand = {
+  data: guildOnly(new SlashCommandBuilder().setName('highlow').setDescription('ハイ&ロー(次のカードは、高い? 低い?)')
+    .addIntegerOption((o) => o.setName('bet').setDescription('賭け金').setRequired(true).setMinValue(10))),
+  async execute(i, rng = rnd) {
+    const s = await open(i); if (!s) return;
+    const bet = i.options.getInteger('bet', true), bad = betProblem(i, s, bet); if (bad) return refuse(i, bad);
+    const c = drawPlayableCard(s.payoutRate, rng);
+    await i.reply({ embeds: [card(i, s, BLUE, '🃏 ハイ&ロー', `いまのカード: **${cardName(c)}**(1〜13。Aは1、Kは13)\n次のカードは、これより高い? 低い?\n同じ数字なら、引き分け(賭け金が戻ります)。\n賭け金は、ボタンを押したときに、預かります。(賭け金 ${money(s, bet)})`)], components: hlButtons(s, c, bet, i.user.id) });
+  },
+};
+const hlDone = new Set();
+export const highlowButton = {
+  id: 'eco:hl',
+  async execute(i, rng = rnd) {
+    const [, , uid, betS, cardS, dir] = i.customId.split(':'), bet = Number(betS), c = Number(cardS);
+    if (i.user.id !== uid) return i.reply({ content: 'これは、あなたのゲームではありません。`/highlow` で、自分のゲームを始められます。', ...EPH });
+    const s = getSettings(i.guildId); if (!s.enabled) return i.update({ content: 'このサーバーでは、通貨はオフです。', embeds: [], components: [] });
+    if (!(c >= 1 && c <= 13) || !['high', 'low'].includes(dir) || !hlMult(c, dir, s.payoutRate)) return i.update({ components: [] });
+    if (hlDone.has(i.message.id)) return i.reply({ content: 'この勝負は、もう終わっています。', ...EPH });
+    const bad = betProblem(i, s, bet); if (bad) return i.reply({ content: bad, ...EPH });
+    hlDone.add(i.message.id); if (hlDone.size > 500) hlDone.delete(hlDone.values().next().value);
+    ensureAccount(i.guildId, i.user.id, s);
+    const r = hlResolve(c, dir, s.payoutRate, bet, rng), { p, net } = settleBet(i, s, bet, r.total);
+    const won = r.result === 'win', tie = r.result === 'tie';
+    await i.update({ embeds: [card(i, s, tie ? GRAY : won ? GOLD : RED, tie ? '🃏 ハイ&ロー 引き分け' : won ? '🃏 ハイ&ロー 当たり!' : '🃏 ハイ&ロー はずれ…',
+      `**${cardName(c)}** → **${cardName(r.next)}**(あなた: ${dir === 'high' ? 'ハイ ⬆️' : 'ロー ⬇️'})\n\n${tie ? `同じ数字。賭け金が戻りました${shortNote(s, p)}` : won ? betLine(s, net, p) : `**- ${money(s, bet)}**`}`)], components: [] });
+  },
+};
+
+export const keibaCommand = {
+  data: guildOnly(new SlashCommandBuilder().setName('keiba').setDescription('競馬(6頭から1頭を選ぶ。人気の馬ほど当たりやすく、配当は低い)')
+    .addIntegerOption((o) => o.setName('bet').setDescription('賭け金').setRequired(true).setMinValue(10))
+    .addIntegerOption((o) => o.setName('horse').setDescription('馬の番号(1〜6)').setRequired(true).addChoices(...HORSES.map((h) => ({ name: `${h.n}番 ${h.name}`, value: h.n }))))),
+  async execute(i, rng = rnd) {
+    const s = await open(i); if (!s) return;
+    const bet = await takeBet(i, s); if (!bet) return;
+    const pick = horseOf(i.options.getInteger('horse', true)), win = horseOf(runRace(rng)), won = win.n === pick.n;
+    const { p, net } = settleBet(i, s, bet, won ? payoutFor(bet, pick.prob, s.payoutRate, rng) : 0);
+    const board = HORSES.map((h) => `${h.n}番 ${h.emoji} ${h.name} — ${pctText(h.prob)}・${mText(multFor(h.prob, s.payoutRate))}${h.n === win.n ? ' 🏁' : ''}${h.n === pick.n ? ' ←あなた' : ''}`).join('\n');
+    await i.reply({ embeds: [card(i, s, won ? GOLD : RED, won ? '🏇 競馬 的中!' : '🏇 競馬 はずれ…', `🏁 1着は **${win.n}番 ${win.emoji} ${win.name}**!\n\n${board}\n\n${won ? betLine(s, net, p) : `**- ${money(s, bet)}**`}`)] });
+  },
+};
+
+export const commands = [rouletteCommand, chohanCommand, highlowCommand, keibaCommand, priceIndexCommand, detailCommand, balanceCommand, depositCommand, withdrawCommand, richestCommand, crimeCommand, workCommand, begCommand, bailCommand, chinchiroCommand, slotCommand, blackjackCommand, blackjackEndCommand, heistCommand, shopCommand, useCommand, giveCommand, petCommand, stockCommand, newsCommand, scandalCommand, lotteryCommand, estateCommand, cooldownsCommand, jobCommand, wantedCommand, arrestCommand, marketCommand, releaseCommand, payCommand, balanceEditCommand, cooldownResetCommand];

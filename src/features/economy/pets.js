@@ -5,7 +5,7 @@ import { indexMul, scaleBy } from './priceindex.js';
  * ペット: 買って、餌をあげて、遊んで、育てる。なつき度(xp)が上がるとレベルが上がり、種類ごとのボーナスがつく。
  * おなかがすいている(満腹度が低い)と、ボーナスは出ない
  */
-export const MAX_PETS = 24;
+export const MAX_PETS = 25; // ペットのパネルの選択メニューは、25個まで
 // ペットの種類。サーバーごとに、ダッシュボードで、自由に変えられる(名前・値段・餌・ボーナス・有効/無効)
 // effects は「レベル1つぶんの効果」(足し算。0.01 = +1%)。レベルが上がるほど、効果が増える
 const P = (id, emoji, name, price, effects, food = ['ごはん', '🍖'], feedCost = 150, feedHunger = 40) => ({ id, enabled: true, name, emoji, price, foodName: food[0], foodEmoji: food[1], feedCost, feedHunger, effects });
@@ -26,7 +26,18 @@ export const DEFAULT_PETS = [
   P('tiger', '🐯', 'とら', 8000, { crimeChance: 0.015, heistTime: 0.02, fineMult: 0.02 }, ['お肉', '🥩'], 600),
   P('dragon', '🐲', 'ドラゴン', 20000, { crimeChance: 0.02, heistTime: 0.03, workPay: 0.02 }, ['宝石', '💎'], 1500, 25),
   P('unicorn', '🦄', 'ユニコーン', 30000, { workPay: 0.03, begAmount: 0.05, toolKeep: 0.03, fineMult: -0.03 }, ['虹のかけら', '🌈'], 2000, 25),
+  // あとから増えた種類(PETS_VER 2)
+  P('squirrel', '🐿️', 'りす', 1200, { toolKeep: 0.025, begAmount: 0.02 }, ['どんぐり', '🌰']),
+  P('hedgehog', '🦔', 'はりねずみ', 1300, { fineMult: -0.025 }, ['ミルワーム', '🪱']),
+  P('otter', '🦦', 'かわうそ', 2200, { ramenTime: 0.03, workPay: 0.015 }, ['さかな', '🐟'], 200),
+  P('monkey', '🐒', 'さる', 2200, { begAmount: 0.06, crimeReward: 0.02 }, ['バナナ', '🍌'], 200),
+  P('octopus', '🐙', 'たこ', 3500, { ramenTime: 0.05, heistTime: 0.015 }, ['えび', '🦐'], 250),
+  P('wolf', '🐺', 'おおかみ', 6000, { crimeChance: 0.014, heistTime: 0.015, arrestSuccess: 0.01 }, ['お肉', '🥩'], 450),
+  P('eagle', '🦅', 'わし', 7000, { arrestChance: -0.01, heistTime: 0.02, crimeChance: 0.01 }, ['ねずみ', '🐭'], 500),
+  P('shark', '🦈', 'サメ', 12000, { crimeReward: 0.03, heistReward: 0.02, fineMult: 0.02 }, ['おさかな', '🐟'], 900),
+  P('phoenix', '🦚', 'ほうおう', 40000, { workPay: 0.04, crimeChance: 0.02, toolKeep: 0.03, heistReward: 0.02 }, ['ほのおの実', '🔥'], 2500, 25),
 ];
+export const PETS_VER = 2; // 初期の種類を増やしたら、上げる(すでに保存している設定には、足りない種類が、1回だけ足される)
 const clean = (x, n) => String(x ?? '').replace(/[\r\n<>@`*_~|]/g, '').trim().slice(0, n);
 const num = (v, lo, hi, def) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : def; };
 const PET_RANGE = { crimeChance: [-0.1, 0.1], workPay: [-0.5, 0.5], begAmount: [-0.5, 1], heistTime: [-0.2, 0.2], ramenTime: [-0.2, 0.5], fineMult: [-0.2, 0.5], toolKeep: [-0.2, 0.2], arrestChance: [-0.1, 0.1], arrestFine: [-0.3, 0.5], arrestSuccess: [-0.1, 0.1], arrestReward: [-0.3, 0.5], crimeReward: [-0.3, 0.5], heistReward: [-0.3, 0.5], betLimit: [-0.3, 1] }; // レベル1つぶん(回数の効果は、ペットでは使えない)
