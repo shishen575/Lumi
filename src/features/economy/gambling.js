@@ -52,3 +52,15 @@ export const HORSES = [
 ];
 export function runRace(rng = rnd) { const r = rng(); let acc = 0; for (const h of HORSES) { acc += h.prob; if (r < acc) return h.n; } return HORSES.at(-1).n; }
 export const horseOf = (n) => HORSES.find((h) => h.n === n) ?? HORSES[0];
+
+/* ---------- コイントス(表か裏か。当たれば、約2倍)---------- */
+export const flipCoin = (rng = rnd) => (rng() < 0.5 ? 'heads' : 'tails');
+export const COIN_PROB = 0.5;
+
+/* ---------- じゃんけん(ボットと1回勝負。勝ち = 配当、あいこ = 賭け金が戻る、負け = 没収)---------- */
+export const HANDS = { rock: { label: 'グー', emoji: '✊' }, scissors: { label: 'チョキ', emoji: '✌️' }, paper: { label: 'パー', emoji: '🖐️' } };
+const BEATS = { rock: 'scissors', scissors: 'paper', paper: 'rock' };
+export const jankenResult = (me, bot) => (me === bot ? 'tie' : BEATS[me] === bot ? 'win' : 'lose');
+export const jankenBot = (rng = rnd) => ['rock', 'scissors', 'paper'][Math.floor(rng() * 3)];
+/** 勝ったときに、戻る倍率(あいこで賭け金が戻るので、そのぶんを引いて決める。還元率が低くても、1倍を下回らない) */
+export const jankenMult = (rate) => Math.max(1, (rate / 100 - 1 / 3) / (1 / 3));

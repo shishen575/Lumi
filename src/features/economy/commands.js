@@ -27,7 +27,7 @@ import { estateCfg, stockCfg, petCfg, toolCfg, timeoutCfg, ramenCfg, shiftCfg, c
 import { starsOf, stars as starText, bountyOf, chanceDelta } from './wanted.js';
 import { ITEMS, itemById, toolFor, priceOf, marketRate } from './market.js';
 import { INDEX_TARGETS } from './priceindex.js';
-import { payoutFor, multFor, ROULETTE_BETS, spinRoulette, rouletteBet, roulEmoji, rollChohan, CHOHAN_PROB, drawCard, cardName, hlMult, drawPlayableCard, hlResolve, HORSES, horseOf, runRace } from './gambling.js';
+import { payoutFor, multFor, ROULETTE_BETS, spinRoulette, rouletteBet, roulEmoji, rollChohan, CHOHAN_PROB, drawCard, cardName, hlMult, drawPlayableCard, hlResolve, HORSES, horseOf, runRace, flipCoin, COIN_PROB, HANDS, jankenResult, jankenBot, jankenMult } from './gambling.js';
 import { CRIMES, JOBS, resolveCrime, resolveWork, resolveBeg } from './jobs.js';
 import { HEISTS, heistKey, makeSteps, heistReward, heistBase, heistFine } from './heist.js';
 
@@ -1373,4 +1373,31 @@ export const keibaCommand = {
   },
 };
 
-export const commands = [rouletteCommand, chohanCommand, highlowCommand, keibaCommand, priceIndexCommand, detailCommand, balanceCommand, depositCommand, withdrawCommand, richestCommand, crimeCommand, workCommand, begCommand, bailCommand, chinchiroCommand, slotCommand, blackjackCommand, blackjackEndCommand, heistCommand, shopCommand, useCommand, giveCommand, petCommand, stockCommand, newsCommand, scandalCommand, lotteryCommand, estateCommand, cooldownsCommand, jobCommand, wantedCommand, arrestCommand, marketCommand, releaseCommand, payCommand, balanceEditCommand, cooldownResetCommand];
+/* いちばん簡単なもの: コイントスと、じゃんけん */
+export const coinCommand = {
+  data: guildOnly(new SlashCommandBuilder().setName('coin').setDescription('コイントス(表か裏を当てる。当たれば、賭け金が約2倍)')
+    .addIntegerOption((o) => o.setName('bet').setDescription('賭け金').setRequired(true).setMinValue(10))
+    .addStringOption((o) => o.setName('side').setDescription('表か、裏か').setRequired(true).addChoices({ name: '🪙 表', value: 'heads' }, { name: '🌑 裏', value: 'tails' }))),
+  async execute(i, rng = rnd) {
+    const s = await open(i); if (!s) return;
+    const bet = await takeBet(i, s); if (!bet) return;
+    const side = i.options.getString('side', true), res = flipCoin(rng), won = res === side, nm = (x) => (x === 'heads' ? '🪙 表' : '🌑 裏');
+    const { p, net } = settleBet(i, s, bet, won ? payoutFor(bet, COIN_PROB, s.payoutRate, rng) : 0);
+    await i.reply({ embeds: [card(i, s, won ? GOLD : RED, won ? '🪙 コイントス 当たり!' : '🪙 コイントス はずれ…', `結果: **${nm(res)}**\nあなたの予想: **${nm(side)}**\n\n${won ? betLine(s, net, p) : `**- ${money(s, bet)}**`}`)] });
+  },
+};
+export const jankenCommand = {
+  data: guildOnly(new SlashCommandBuilder().setName('janken').setDescription('じゃんけん(ボットと1回勝負。勝てば配当、あいこなら賭け金が戻る)')
+    .addIntegerOption((o) => o.setName('bet').setDescription('賭け金').setRequired(true).setMinValue(10))
+    .addStringOption((o) => o.setName('hand').setDescription('出す手').setRequired(true).addChoices(...Object.entries(HANDS).map(([value, h]) => ({ name: `${h.emoji} ${h.label}`, value }))))),
+  async execute(i, rng = rnd) {
+    const s = await open(i); if (!s) return;
+    const bet = await takeBet(i, s); if (!bet) return;
+    const me = i.options.getString('hand', true), bot = jankenBot(rng), r = jankenResult(me, bot);
+    const total = r === 'win' ? roundProb(bet * jankenMult(s.payoutRate), rng) : r === 'tie' ? bet : 0;
+    const { p, net } = settleBet(i, s, bet, total), h = (x) => `${HANDS[x].emoji} ${HANDS[x].label}`;
+    await i.reply({ embeds: [card(i, s, r === 'win' ? GOLD : r === 'tie' ? GRAY : RED, r === 'win' ? '✌️ じゃんけん 勝ち!' : r === 'tie' ? '✌️ じゃんけん あいこ' : '✌️ じゃんけん 負け…', `あなた: **${h(me)}**\nボット: **${h(bot)}**\n\n${r === 'win' ? betLine(s, net, p) : r === 'tie' ? `あいこ。賭け金が戻りました${shortNote(s, p)}` : `**- ${money(s, bet)}**`}`)] });
+  },
+};
+
+export const commands = [coinCommand, jankenCommand, rouletteCommand, chohanCommand, highlowCommand, keibaCommand, priceIndexCommand, detailCommand, balanceCommand, depositCommand, withdrawCommand, richestCommand, crimeCommand, workCommand, begCommand, bailCommand, chinchiroCommand, slotCommand, blackjackCommand, blackjackEndCommand, heistCommand, shopCommand, useCommand, giveCommand, petCommand, stockCommand, newsCommand, scandalCommand, lotteryCommand, estateCommand, cooldownsCommand, jobCommand, wantedCommand, arrestCommand, marketCommand, releaseCommand, payCommand, balanceEditCommand, cooldownResetCommand];
