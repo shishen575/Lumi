@@ -15,7 +15,8 @@ import { estateOf } from './estate.js';
 import { lotteriesOf, roundOf, drawTimeOf } from './lottery.js';
 import { ITEMS as MARKET_ITEMS } from './market.js';
 import { companiesOf, companyOf } from './stocks.js';
-import { arrestCommand, wantedCommand, bailCommand, crimeCommand, heistCommand, workCommand, begCommand, shopCommand, useCommand, estateCommand, marketCommand, petCommand, stockCommand, newsCommand, scandalCommand, lotteryCommand } from './commands.js';
+import { arrestCommand, wantedCommand, bailCommand, crimeCommand, heistCommand, workCommand, begCommand, shopCommand, useCommand, estateCommand, marketCommand, petCommand, stockCommand, newsCommand, scandalCommand, lotteryCommand, rouletteCommand, highlowCommand, keibaCommand, coinCommand, jankenCommand, baccaratCommand, sicboCommand, pokerCommand } from './commands.js';
+import { ROULETTE_BETS, HORSES, SICBO_BETS, HANDS, multFor } from './gambling.js';
 
 /**
  * パネル: チャンネルに置く、ボタンつきのメッセージ。コマンドを打たなくても、ボタンで、犯罪・バイト・お店が使える。
@@ -29,6 +30,7 @@ export const PANELS = {
   shop: { title: 'お店パネル(お店・不動産・闇市)', commands: ['shop', 'use', 'estate', 'market'], added: { estate: 2, market: 2 } },
   pet: { title: 'ペットパネル', commands: ['pet'] },
   stock: { title: '株パネル', commands: ['stock', 'news', 'scandal'], added: { news: 4, scandal: 5 } },
+  casino: { title: 'カジノパネル', commands: ['roulette', 'highlow', 'keiba', 'coin', 'janken', 'baccarat', 'sicbo', 'poker'] }, // ゲームを選ぶ → 賭け金を選ぶ → (必要なら)賭け先を選ぶ
   lottery: { title: '宝くじパネル', commands: ['lottery'] }, // くじは、サーバーで複数作れるので、くじを選んでから、買う・調べる
 };
 export const PANEL_VERSION = 7;
@@ -86,6 +88,26 @@ const chunkFields = (name, entries, limit = 1000) => {
   if (cur) out.push(cur);
   return (out.length ? out : ['(ありません)']).map((v, n) => ({ name: n === 0 ? name : `${name}(続き)`, value: v.slice(0, 1024) }));
 };
+// カジノパネルの、ゲーム一覧(choices: 賭け先を選ぶ必要があるもの。なければ、賭け金だけで始まる)
+const CASINO_GAMES = [
+  { id: 'roulette', name: 'ルーレット', emoji: '🎡', desc: '色・偶奇・段・数字に賭ける', cmd: () => rouletteCommand, field: 'on' },
+  { id: 'highlow', name: 'ハイ&ロー', emoji: '🃏', desc: '次のカードは、高い? 低い?', cmd: () => highlowCommand },
+  { id: 'keiba', name: '競馬', emoji: '🏇', desc: '6頭から1頭を選ぶ', cmd: () => keibaCommand, field: 'horse' },
+  { id: 'coin', name: 'コイントス', emoji: '🪙', desc: '表か裏かを当てる', cmd: () => coinCommand, field: 'side' },
+  { id: 'janken', name: 'じゃんけん', emoji: '✌️', desc: 'ボットと勝負(あいこは戻る)', cmd: () => jankenCommand, field: 'hand' },
+  { id: 'baccarat', name: 'バカラ', emoji: '🎴', desc: 'プレイヤー・バンカー・タイ', cmd: () => baccaratCommand, field: 'on' },
+  { id: 'sicbo', name: 'シックボー', emoji: '🎲', desc: 'サイコロ3つで、大小・ぞろ目・目', cmd: () => sicboCommand, field: 'on' },
+  { id: 'poker', name: 'ビデオポーカー', emoji: '🂡', desc: '残すカードを選んで、1回交換', cmd: () => pokerCommand },
+];
+/** 賭け先の選択肢: [{ label, value }]。value は、コマンドの値(ルーレットの数字・シックボーの目は、あとで数字を聞く) */
+const casinoChoices = (id, rate) => ({
+  roulette: [...Object.entries(ROULETTE_BETS).map(([value, b]) => ({ label: b.label, value, description: `${Math.round(b.count / 37 * 100)}%で当たり ・ ×${multFor(b.count / 37, rate).toFixed(2)}` })), { label: '数字を1つ選ぶ(0〜36)…', value: 'number', description: '当たると、大きな配当' }],
+  keiba: HORSES.map((h) => ({ label: `${h.n}番 ${h.name}`, value: String(h.n), description: `${Math.round(h.prob * 100)}%で1着 ・ ×${multFor(h.prob, rate).toFixed(2)}` })),
+  coin: [{ label: '🪙 表', value: 'heads' }, { label: '🌑 裏', value: 'tails' }],
+  janken: Object.entries(HANDS).map(([value, h]) => ({ label: `${h.emoji} ${h.label}`, value })),
+  baccarat: [{ label: 'プレイヤー', value: 'player' }, { label: 'バンカー', value: 'banker' }, { label: 'タイ(引き分け。大きな配当)', value: 'tie' }],
+  sicbo: [...Object.entries(SICBO_BETS).map(([value, label]) => ({ label, value })), ...[1, 2, 3, 4, 5, 6].map((n) => ({ label: `好きな目: ${n}`, value: `n${n}`, description: '出る目の中にあれば、当たり' }))],
+})[id];
 /** パネルのメッセージ(埋め込み + ボタン)を作る。品や数字は、いまのサーバーの設定を反映する */
 export function panelMessage(kind, g) {
   const s = getSettings(g), M = (n) => money(s, n);
@@ -111,6 +133,14 @@ export function panelMessage(kind, g) {
   }
   const sel = (id, placeholder, options) => new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId(id).setPlaceholder(placeholder).addOptions(options.slice(0, 25)));
   const opt = (label, value, description) => ({ label: String(label).slice(0, 100), value, ...(description ? { description: String(description).slice(0, 100) } : {}) });
+  if (kind === 'casino') {
+    const rate = s.payoutRate;
+    return {
+      embeds: [new EmbedBuilder().setColor(0x8e44ad).setTitle('🎰 カジノ').setDescription(`遊びたいゲームのボタンを押して、賭け金と賭け先を選びます。賭けられるのは ${money(s, 10)} 〜 ${money(s, s.maxBet)} です。\n勝てば配当がもらえて、負ければ賭け金を失います。`)
+        .addFields({ name: 'ゲーム', value: CASINO_GAMES.map((x) => `${x.emoji} **${x.name}** — ${x.desc}`).join('\n') }, { name: '戻りの目安', value: `どの賭け方でも、長い目で見ると、賭け金の約 **${rate}%** が戻ります(ビデオポーカーだけは、決まった配当表)。` })],
+      components: rows(CASINO_GAMES.map((x) => btn(`panel:casino:g:${x.id}`, x.name, x.emoji, ButtonStyle.Primary))),
+    };
+  }
   if (kind === 'pet') {
     const list = petsOpen(s), pc = petCfg(s);
     return {
@@ -241,6 +271,34 @@ export const panelComponent = {
         return target ? arrestCommand.execute(asCommand(i, { user: target })) : say('その人が、見つかりません。');
       }
       return crimeCommand.execute(asCommand(i, { type: arg }));
+    }
+    if (kind === 'casino') {
+      const G = CASINO_GAMES.find((x) => x.id === arg), gGone = () => say('そのゲームは、もうありません。パネルが古くなっています(管理者が、置き直せます)。');
+      const stakeRow = (gid) => selectRow(`panel:casino:bet:${gid}`, '賭け金を選ぶ', [...[100, 500, 1000, 5000, 10000, 50000, 100000].filter((n) => n <= s.maxBet).map((n) => ({ label: money(s, n), value: String(n) })), { label: '賭け金を入力する…', value: 'custom' }]);
+      // 賭け金が決まった → 賭け先が要るゲームは、選ばせる。要らないゲームは、そのまま始める
+      const afterBet = (g, bet, upd) => {
+        if (!g.field) return g.cmd().execute(asCommand(i, { bet }));
+        const sel = selectRow(`panel:casino:pick:${g.id}:${bet}`, '賭け先を選ぶ', casinoChoices(g.id, s.payoutRate)), content = `${g.emoji} ${g.name}: 賭け金 ${money(s, bet)}。賭け先を、選んでください。`;
+        return upd ? i.update({ content, components: [sel, cancelRow()] }) : say(content, { components: [sel] });
+      };
+      if (action === 'g') return G ? say(`${G.emoji} ${G.name}: 賭け金を、選んでください。`, { components: [stakeRow(G.id)] }) : gGone();
+      if (action === 'bet') {
+        const g = CASINO_GAMES.find((x) => x.id === arg); if (!g) return gGone();
+        if (v0 === 'custom') return i.showModal(modal(`panel:casino:bm:${g.id}`, `${g.name}: 賭け金`, '賭け金(数字)', '1000'));
+        return afterBet(g, Number(v0), true);
+      }
+      if (action === 'bm') { const g = CASINO_GAMES.find((x) => x.id === arg), n = intOf(i); return !g ? gGone() : n === null || n < 10 ? say('賭け金は、10以上の数字で入れてください。') : afterBet(g, n, false); }
+      if (action === 'pick') {
+        const g = CASINO_GAMES.find((x) => x.id === arg), bet = Number(arg2); if (!g || !g.field || !(bet >= 10)) return gGone();
+        if (g.id === 'roulette' && v0 === 'number') return i.showModal(modal(`panel:casino:nm:${bet}`, 'ルーレット: 数字', '数字(0〜36)', '17'));
+        const values = { bet };
+        if (g.id === 'keiba') values.horse = Number(v0);
+        else if (g.id === 'sicbo' && /^n[1-6]$/.test(v0)) { values.on = 'num'; values.number = Number(v0.slice(1)); }
+        else values[g.field] = v0;
+        return g.cmd().execute(asCommand(i, values));
+      }
+      if (action === 'nm') { const n = intOf(i); return n === null || n < 0 || n > 36 ? say('数字は、0〜36 で入れてください。') : rouletteCommand.execute(asCommand(i, { bet: Number(arg), number: n })); }
+      return;
     }
     if (kind === 'work') return action === 'beg' ? begCommand.execute(asCommand(i)) : workCommand.execute(asCommand(i, { job: arg }));
 
