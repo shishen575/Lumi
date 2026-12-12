@@ -81,6 +81,48 @@ const cafeSteps = (rng, V) => {
   return steps;
 };
 
+/* ---------- 💐 花屋 ---------- */
+const FLOWERS = [['バラ', 150], ['チューリップ', 100], ['ひまわり', 120], ['カーネーション', 90], ['ガーベラ', 80]];
+const floristSteps = (rng, V) => {
+  const fl = shuffle(rng, FLOWERS), [name, price] = fl[0], k = ri(rng, 3, 9), sum = price * k;
+  const steps = [textStep(rng, 'flower', `📋 注文: **${name}** の花束。どれ?`, name, fl.slice(1).map((f) => f[0]))];
+  steps.push(numStep(rng, 'sum', `💐 **${name}**(1本 ${yen(price)})を **${k}本**。代金は?`, sum, () => sum + delta(rng, [-100, -50, 50, 100, 150]), yen));
+  const paid = Math.ceil((sum + 1) / 500) * 500;
+  steps.push(numStep(rng, 'change', `💴 お客さんは **${yen(paid)}** を出した。お釣りは?(代金 ${yen(sum)})`, paid - sum, () => paid - sum + delta(rng, [-100, -50, 50, 100, 150]), yen));
+  if (V.id === 'wedding') { const t = ri(rng, 3, 8), per = ri(rng, 4, 9), ans = t * per; steps.push(numStep(rng, 'table', `💒 **結婚式**: テーブル **${t}卓**に、1卓 **${per}本**ずつ飾る。花は全部で?`, ans, () => ans + delta(rng, [-4, -2, 2, 4, 6]), (v) => `${v}本`)); }
+  if (V.id === 'mother') { const n = ri(rng, 3, 9), ans = n * 3; steps.push(numStep(rng, 'ribbon', `🎀 **母の日**: ${n}個の花束に、リボンを **3本**ずつ。リボンは全部で?`, ans, () => ans + delta(rng, [-3, -2, 2, 3, 5]), (v) => `${v}本`, { bonus: true })); }
+  return steps;
+};
+
+/* ---------- 🍣 寿司屋 ---------- */
+const NETA = [['まぐろ', 200], ['サーモン', 150], ['えび', 130], ['たまご', 100], ['いか', 120], ['いくら', 250]];
+const sushiSteps = (rng, V) => {
+  const ne = shuffle(rng, NETA), [name] = ne[0], n = ri(rng, 2, 6);
+  const steps = [textStep(rng, 'neta', `📋 注文: **${name}** を **${n}貫**。ネタはどれ?`, name, ne.slice(1).map((x) => x[0]))];
+  const rice = ri(rng, 3, 8) * 5, total = n * rice;
+  steps.push(numStep(rng, 'rice', `🍚 シャリは1貫 **${rice}g**。**${n}貫**分は、何g?`, total, () => total + delta(rng, [-20, -10, 10, 20, 30]), (v) => `${v}g`));
+  const [n2, p2] = ne[1], c = ri(rng, 2, 5), sum = p2 * c;
+  steps.push(numStep(rng, 'bill', `🧾 **${n2}**(1皿 ${yen(p2)})が **${c}皿**。お会計は?`, sum, () => sum + delta(rng, [-100, -50, 50, 100]), yen));
+  if (V.id === 'takeout') { const sets = ri(rng, 2, 6), ans = sets * 8; steps.push(numStep(rng, 'box', `🍱 **お持ち帰り**: 8貫入りの折りが **${sets}折**。貫は全部で?`, ans, () => ans + delta(rng, [-8, -4, 4, 8]), (v) => `${v}貫`)); }
+  if (V.id === 'kaiten') { const plates = ri(rng, 5, 12), ans = plates * 110; steps.push(numStep(rng, 'plates', `🔄 **回転寿司**: 1皿 **110円**を **${plates}皿**。いくら?`, ans, () => ans + delta(rng, [-110, -55, 55, 110, 220]), yen, { bonus: true })); }
+  return steps;
+};
+
+/* ---------- 🚉 駅員 ---------- */
+const STATIONS = ['中央', '桜台', '港南', '星見', '緑町', '青葉', '朝日', '白石'];
+const stationSteps = (rng, V) => {
+  const st = shuffle(rng, STATIONS), far = ri(rng, 2, 6), fare = 140 + far * 40;
+  const steps = [numStep(rng, 'fare', `🎫 **${st[0]}**駅から **${st[1]}**駅まで **${far}駅**。運賃は、基本 **140円** + 1駅ごとに **40円**。いくら?`, fare, () => fare + delta(rng, [-80, -40, 40, 80, 120]), yen)];
+  const paid = Math.ceil((fare + 1) / 100) * 100;
+  steps.push(numStep(rng, 'change', `💴 お客さんは **${yen(paid)}** を出した。お釣りは?(運賃 ${yen(fare)})`, paid - fare, () => paid - fare + delta(rng, [-30, -20, 20, 30, 50]), yen));
+  const h = ri(rng, 6, 21), m = pick(rng, [10, 20, 30, 40]), wait = pick(rng, [5, 10, 15]), ans = m + wait, t = (mm) => `${h}:${String(mm).padStart(2, '0')}`;
+  steps.push(textStep(rng, 'time', `🕒 いま **${t(m)}**。電車は **${wait}分後** に来る。発車時刻は?`, t(ans), [t(ans + 5), t(ans - 5), t(ans + 10), t(ans - 10)].filter((x) => x !== t(ans))));
+  if (V.id === 'lost') { const n = ri(rng, 3, 9), ans2 = n * 2; steps.push(numStep(rng, 'lost', `🧳 **忘れ物**: 傘が **${n}本**、手袋が **${n}組**。ラベルは、1つにつき1枚。全部で何枚?`, ans2, () => ans2 + delta(rng, [-3, -2, 2, 3]), (v) => `${v}枚`)); }
+  if (V.id === 'night') { const cars = ri(rng, 4, 10), seats = pick(rng, [40, 50, 60]), ans2 = cars * seats; steps.push(numStep(rng, 'seats', `🌃 **終電の点検**: ${cars}両編成で、1両 **${seats}席**。席は全部で?`, ans2, () => ans2 + delta(rng, [-50, -30, 30, 50, 100]), (v) => `${v}席`)); }
+  if (V.id === 'event') { const n = ri(rng, 3, 8), ans2 = n * 25; steps.push(numStep(rng, 'crowd', `🎆 **イベント**: 臨時列車が **${n}本**、1本に **25人**の案内が必要。案内する人は全部で?`, ans2, () => ans2 + delta(rng, [-50, -25, 25, 50]), (v) => `${v}人`, { bonus: true })); }
+  return steps;
+};
+
 /* ---------- 一覧 ---------- */
 export const SHIFT_GAMES = {
   delivery: { title: '配達員のバイト', emoji: '🚚', build: deliverySteps, variants: {
@@ -103,6 +145,21 @@ export const SHIFT_GAMES = {
     iced: { id: 'iced', name: 'アイスドリンク', emoji: '🧊', gimmick: '🧊 氷', gimmickText: '氷の量を数える問題が、1つ増えます', effect: 'extra' },
     morning: { id: 'morning', name: 'モーニングの行列', emoji: '🚶', gimmick: '🚶 行列', gimmickText: '早く出すほど、チップが増えます', effect: 'speed' },
     seasonal: { id: 'seasonal', name: '季節限定ドリンク', emoji: '🍂', gimmick: '🍂 限定シロップ', gimmickText: 'シロップの計算が、おまけでつきます。完璧に答えると、チップ', effect: 'bonus' } } },
+  florist: { title: '花屋のバイト', emoji: '💐', build: floristSteps, variants: {
+    wedding: { id: 'wedding', name: '結婚式の装花', emoji: '💒', gimmick: '💒 装花', gimmickText: '飾る花を数える問題が、1つ増えます', effect: 'extra' },
+    mother: { id: 'mother', name: '母の日', emoji: '🎀', gimmick: '🎀 リボン', gimmickText: 'リボンの計算が、おまけでつきます。完璧に答えると、チップ', effect: 'bonus' },
+    fresh: { id: 'fresh', name: '朝の仕入れ', emoji: '🌅', gimmick: '🌅 鮮度', gimmickText: '早く仕上げるほど、チップが増えます', effect: 'speed' },
+    rare: { id: 'rare', name: '高級な花', emoji: '🌹', gimmick: '🌹 繊細', gimmickText: '1問でも間違えると、「まあまあ」止まり', effect: 'strict' } } },
+  sushi: { title: '寿司屋のバイト', emoji: '🍣', build: sushiSteps, variants: {
+    takeout: { id: 'takeout', name: 'お持ち帰り', emoji: '🍱', gimmick: '🍱 折り詰め', gimmickText: '貫の数を数える問題が、1つ増えます', effect: 'extra' },
+    kaiten: { id: 'kaiten', name: '回転寿司', emoji: '🔄', gimmick: '🔄 皿の計算', gimmickText: '皿の計算が、おまけでつきます。完璧に答えると、チップ', effect: 'bonus' },
+    rush: { id: 'rush', name: '昼のラッシュ', emoji: '🍴', gimmick: '🍴 ラッシュ', gimmickText: '早く握るほど、チップが増えます', effect: 'speed' },
+    omakase: { id: 'omakase', name: 'おまかせコース', emoji: '🎎', gimmick: '🎎 繊細', gimmickText: '1問でも間違えると、「まあまあ」止まり', effect: 'strict' } } },
+  station: { title: '駅員のバイト', emoji: '🚉', build: stationSteps, variants: {
+    lost: { id: 'lost', name: '忘れ物対応', emoji: '🧳', gimmick: '🧳 忘れ物', gimmickText: 'ラベルを数える問題が、1つ増えます', effect: 'extra' },
+    night: { id: 'night', name: '終電の点検', emoji: '🌃', gimmick: '🌃 点検', gimmickText: '席を数える問題が増えて、1問でも間違えると、「まあまあ」止まり', effect: 'strict' },
+    rush: { id: 'rush', name: '朝のラッシュ', emoji: '🏃', gimmick: '🏃 ラッシュ', gimmickText: '早くさばくほど、チップが増えます', effect: 'speed' },
+    event: { id: 'event', name: 'イベントの日', emoji: '🎆', gimmick: '🎆 イベント', gimmickText: '案内の人数の計算が、おまけでつきます。完璧に答えると、チップ', effect: 'bonus' } } },
 };
 export const isShiftGame = (k) => k in SHIFT_GAMES;
 /** 注文(お仕事)を作る */

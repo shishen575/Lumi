@@ -2,7 +2,7 @@
 export const MAX_HEAT = 30;     // 手配度の上限(星5つ = 25 以上)
 export const HEAT_PER_STAR = 5; // 手配度 5 ごとに、星が1つ
 export const HEAT = {
-  crime: { convenience: 1, atm: 2, jewel: 3, pirate: 3, bank: 4 },
+  crime: { shoplift: 1, carbreak: 1, fraud: 2, smuggle: 3, convenience: 1, atm: 2, jewel: 3, pirate: 3, bank: 4 },
   heist: { armored: 4, bank: 5, museum: 5, casino: 6, vault: 8 },
 };
 export const ARREST = { chance: 0.5, cd: 10 * 60_000, jailPerStar: 5 * 60_000, jailMax: 30 * 60_000 };

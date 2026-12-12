@@ -10,6 +10,12 @@ export const DEFAULT_RANKS = {
   register: [{ name: '新人レジ', shifts: 0, pct: 100 }, { name: '一人前', shifts: 10, pct: 120 }, { name: 'レジ名人', shifts: 30, pct: 150 }, { name: 'チーフ', shifts: 80, pct: 200 }],
   cake: [{ name: '見習い', shifts: 0, pct: 100 }, { name: '一人前', shifts: 10, pct: 120 }, { name: 'パティシエ', shifts: 30, pct: 150 }, { name: 'シェフ', shifts: 80, pct: 200 }],
   cafe: [{ name: '見習い', shifts: 0, pct: 100 }, { name: '一人前', shifts: 10, pct: 120 }, { name: 'バリスタ', shifts: 30, pct: 150 }, { name: 'ヘッドバリスタ', shifts: 80, pct: 200 }],
+  cleaner: [{ name: '見習い', shifts: 0, pct: 100 }, { name: '一人前', shifts: 10, pct: 120 }, { name: 'ベテラン', shifts: 30, pct: 150 }, { name: '清掃長', shifts: 80, pct: 200 }],
+  newspaper: [{ name: '見習い', shifts: 0, pct: 100 }, { name: '一人前', shifts: 10, pct: 120 }, { name: 'ベテラン', shifts: 30, pct: 150 }, { name: '販売所長', shifts: 80, pct: 200 }],
+  gasstation: [{ name: '新人', shifts: 0, pct: 100 }, { name: '一人前', shifts: 10, pct: 120 }, { name: 'ベテラン', shifts: 30, pct: 150 }, { name: '所長', shifts: 80, pct: 200 }],
+  florist: [{ name: '見習い', shifts: 0, pct: 100 }, { name: '一人前', shifts: 10, pct: 120 }, { name: 'フラワーデザイナー', shifts: 30, pct: 150 }, { name: '花の名人', shifts: 80, pct: 200 }],
+  sushi: [{ name: '見習い', shifts: 0, pct: 100 }, { name: '一人前', shifts: 10, pct: 120 }, { name: '握り名人', shifts: 30, pct: 150 }, { name: '大将', shifts: 80, pct: 200 }],
+  station: [{ name: '駅員見習い', shifts: 0, pct: 100 }, { name: '駅員', shifts: 10, pct: 120 }, { name: '助役', shifts: 30, pct: 150 }, { name: '駅長', shifts: 80, pct: 200 }],
   fastfood: [{ name: 'クルー', shifts: 0, pct: 100 }, { name: 'トレーナー', shifts: 10, pct: 120 }, { name: '社員', shifts: 30, pct: 150 }, { name: '店長', shifts: 80, pct: 200 }],
 };
 
