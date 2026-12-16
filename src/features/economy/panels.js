@@ -31,6 +31,7 @@ export const PANELS = {
   pet: { title: 'ペットパネル', commands: ['pet'] },
   stock: { title: '株パネル', commands: ['stock', 'news', 'scandal'], added: { news: 4, scandal: 5 } },
   casino: { title: 'カジノパネル', commands: ['roulette', 'highlow', 'keiba', 'coin', 'janken', 'baccarat', 'sicbo', 'poker'] }, // ゲームを選ぶ → 賭け金を選ぶ → (必要なら)賭け先を選ぶ
+  crypto: { title: '仮想通貨パネル', commands: [] }, // 株パネルと同じ作りで、仮想通貨だけ。元のコマンドは、株パネルと同じものなので、ここでは廃止しない
   lottery: { title: '宝くじパネル', commands: ['lottery'] }, // くじは、サーバーで複数作れるので、くじを選んでから、買う・調べる
 };
 export const PANEL_VERSION = 7;
@@ -108,6 +109,11 @@ const casinoChoices = (id, rate) => ({
   baccarat: [{ label: 'プレイヤー', value: 'player' }, { label: 'バンカー', value: 'banker' }, { label: 'タイ(引き分け。大きな配当)', value: 'tie' }],
   sicbo: [...Object.entries(SICBO_BETS).map(([value, label]) => ({ label, value })), ...[1, 2, 3, 4, 5, 6].map((n) => ({ label: `好きな目: ${n}`, value: `n${n}`, description: '出る目の中にあれば、当たり' }))],
 })[id];
+/** 株・仮想通貨のパネルに載せる会社(番号は、/stock list と同じ全体の番号)。仮想通貨パネルは、仮想通貨だけ。株パネルは、仮想通貨パネルが置いてあれば株だけ、なければ全部 */
+export function panelCompanies(s, g, kind) {
+  const all = companiesOf(s).map((c0, k) => ({ n: k + 1, c0 })), splitOut = !!panelState(g).crypto?.msg;
+  return kind === 'crypto' ? all.filter((x) => x.c0.crypto) : splitOut ? all.filter((x) => !x.c0.crypto) : all;
+}
 /** パネルのメッセージ(埋め込み + ボタン)を作る。品や数字は、いまのサーバーの設定を反映する */
 export function panelMessage(kind, g) {
   const s = getSettings(g), M = (n) => money(s, n);
@@ -151,12 +157,13 @@ export function panelMessage(kind, g) {
         new ActionRowBuilder().addComponents(btn('panel:pet:allboth', '全員に餌と遊び', '🐾', ButtonStyle.Success), btn('panel:pet:allfeed', '全員に餌', '🍖'), btn('panel:pet:allplay', '全員と遊ぶ', '🎾'))],
     };
   }
-  if (kind === 'stock') {
+  if (kind === 'stock' || kind === 'crypto') {
+    const crypto = kind === 'crypto', list = panelCompanies(s, g, kind);
     return {
-      embeds: [new EmbedBuilder().setColor(0x2ecc71).setTitle('📈 株パネル').setDescription('架空の会社の株を、売り買いできます。株価は、決まった間隔で動きます。「📰 ニュース」で会社ごとの最近のニュース、「👥 株主」でみんなの持ち株と割合を見られます。')
-        .addFields({ name: '会社', value: companiesOf(s).map((c0, n) => { const c = companyOf(s, c0); return `${n + 1}. ${c.emoji} **${c.ticker}** ${c.name}`; }).join('\n') })],
-      components: [new ActionRowBuilder().addComponents(btn('panel:stock:list', '株価・持ち株', '📈'), btn('panel:stock:news', 'ニュース', '📰', ButtonStyle.Primary), btn('panel:stock:buy', '買う', '🛒', ButtonStyle.Success), btn('panel:stock:sell', '売る', '💰', ButtonStyle.Danger), btn('panel:stock:holders', '株主', '👥')),
-        ...(s.scandalEnabled ? [new ActionRowBuilder().addComponents(btn('panel:stock:scandal', '不祥事を起こす', '🤫', ButtonStyle.Danger))] : [])],
+      embeds: [new EmbedBuilder().setColor(crypto ? 0xf39c12 : 0x2ecc71).setTitle(crypto ? '🪙 仮想通貨パネル' : '📈 株パネル').setDescription(`${crypto ? '架空の仮想通貨を、売り買いできます。株よりずっと荒い値動きで、数倍に跳ねることも、ほとんどゼロに近づくこともあります。' : '架空の会社の株を、売り買いできます。'}価格は、決まった間隔で動きます。「📰 ニュース」で最近のニュース、「👥 ${crypto ? '保有者' : '株主'}」でみんなの持ち分と割合を見られます。`)
+        .addFields(...chunkFields(crypto ? '仮想通貨' : '会社', list.map(({ n, c0 }) => { const c = companyOf(s, c0); return `${n}. ${c.emoji} **${c.ticker}** ${c.name}`; })))],
+      components: [new ActionRowBuilder().addComponents(btn(`panel:${kind}:list`, crypto ? '価格・持ち分' : '株価・持ち株', crypto ? '🪙' : '📈'), btn(`panel:${kind}:news`, 'ニュース', '📰', ButtonStyle.Primary), btn(`panel:${kind}:buy`, '買う', '🛒', ButtonStyle.Success), btn(`panel:${kind}:sell`, '売る', '💰', ButtonStyle.Danger), btn(`panel:${kind}:holders`, crypto ? '保有者' : '株主', '👥')),
+        ...(s.scandalEnabled ? [new ActionRowBuilder().addComponents(btn(`panel:${kind}:scandal`, '不祥事を起こす', '🤫', ButtonStyle.Danger))] : [])],
     };
   }
   if (kind === 'lottery') {
@@ -205,6 +212,7 @@ export async function installPanel(client, g, kind, channelId, retire, sticky = 
   }
   setKV(g, KEY, { ...st, [kind]: { ch: ch.id, msg: msg.id, retire: retireList(kind, retire), hide: retireList(kind, retire).length > 0, sticky: !!sticky, v: PANEL_VERSION, at: Date.now() } });
   await resyncGuildCommands(g);
+  if (kind === 'crypto') await refreshPanel(client, g, 'stock'); // 株パネルから、仮想通貨を外す
   return panelState(g)[kind];
 }
 /** 置いてあるパネルの、メッセージの中身だけを、いまの設定で書き直す(バイトの分け方を変えたときなど)。失敗しても、何もしない */
@@ -232,6 +240,7 @@ export async function removePanel(client, g, kind) {
   await (await chanOf(client, old.ch))?.messages.delete(old.msg).catch(() => {});
   const { [kind]: _gone, ...rest } = st; setKV(g, KEY, rest);
   await resyncGuildCommands(g);
+  if (kind === 'crypto') await refreshPanel(client, g, 'stock'); // 株パネルに、仮想通貨を戻す
   return true;
 }
 
@@ -388,23 +397,24 @@ export const panelComponent = {
       }
       return;
     }
-    if (kind === 'stock') {
-      const names = companiesOf(s).map((c0) => { const c = companyOf(s, c0); return `${c.emoji} ${c.ticker} ${c.name}`; });
-      if (action === 'list') return stockCommand.execute(asCommand(i, {}, 'list'));
-      if (action === 'news') return say('どの会社のニュースを、見ますか?', { components: [selectRow('panel:stock:newssel', '会社を選ぶ', [{ label: '全部の会社', value: '0' }, ...names.map((nm, n) => ({ label: nm.slice(0, 100), value: String(n + 1) }))])] });
+    if (kind === 'stock' || kind === 'crypto') {
+      const plist = panelCompanies(s, i.guildId, kind), grp = kind === 'crypto' ? 'crypto' : (panelState(i.guildId).crypto?.msg ? 'stock' : null);
+      const opts = plist.map(({ n, c0 }) => { const c = companyOf(s, c0); return { label: `${c.emoji} ${c.ticker} ${c.name}`.slice(0, 100), value: String(n) }; }); // 値は、/stock list と同じ全体の番号
+      if (action === 'list') return stockCommand.execute(asCommand(i, { group: grp }, 'list'));
+      if (action === 'news') return say('どの会社のニュースを、見ますか?', { components: [selectRow(`panel:${kind}:newssel`, '会社を選ぶ', [{ label: '全部の会社', value: '0' }, ...opts])] });
       if (action === 'newssel') return newsCommand.execute(asCommand(i, { company: Number(v0) || null }));
-      if (action === 'holders') return say('どの会社の株主を、見ますか?', { components: [selectRow('panel:stock:holderssel', '会社を選ぶ', [{ label: '全部の会社(まとめ)', value: '0' }, ...names.map((nm, n) => ({ label: nm.slice(0, 100), value: String(n + 1) }))])] });
+      if (action === 'holders') return say('どの会社の株主を、見ますか?', { components: [selectRow(`panel:${kind}:holderssel`, '会社を選ぶ', [{ label: '全部の会社(まとめ)', value: '0' }, ...opts])] });
       if (action === 'holderssel') return stockCommand.execute(asCommand(i, { company: Number(v0) || null }, 'holders'));
-      if (action === 'scandal') return say('どの会社に、不祥事を起こしますか?(お金がかかります。ばれることもあります)', { components: [selectRow('panel:stock:scandalsel', '会社を選ぶ', names.map((nm, n) => ({ label: nm.slice(0, 100), value: String(n + 1) })))] });
+      if (action === 'scandal') return say('どの会社に、不祥事を起こしますか?(お金がかかります。ばれることもあります)', { components: [selectRow(`panel:${kind}:scandalsel`, '会社を選ぶ', opts)] });
       if (action === 'scandalsel') return scandalCommand.execute(asCommand(i, { company: Number(v0) }));
-      if (action === 'buy' || action === 'sell') return say(action === 'buy' ? 'どの会社の株を、買いますか?' : 'どの会社の株を、売りますか?', { components: [selectRow(`panel:stock:pick:${action}`, '会社を選ぶ', names.map((nm, n) => ({ label: nm.slice(0, 100), value: String(n + 1) })))] });
+      if (action === 'buy' || action === 'sell') return say(action === 'buy' ? 'どの会社の株を、買いますか?' : 'どの会社の株を、売りますか?', { components: [selectRow(`panel:${kind}:pick:${action}`, '会社を選ぶ', opts)] });
       if (action === 'pick') { // 会社を選んだ → 株数を、プルダウンで選ぶ(自分で入力もできる)
         const co = companyOf(s, companiesOf(s)[Number(v0) - 1] ?? companiesOf(s)[0]), opts = [1, 5, 10, 50, 100, 500].map((n) => ({ label: `${n.toLocaleString()}株`, value: String(n) }));
         opts.push(arg === 'buy' ? { label: '買える限り(手持ちと、持てる上限まで)', value: 'max' } : { label: '持っている全部', value: 'all' }, { label: '株数を入力する…', value: 'custom' });
-        return i.update({ content: `${co.emoji} ${co.name} の株を、何株${arg === 'buy' ? '買い' : '売り'}ますか?`, components: [selectRow(`panel:stock:amt:${arg}:${v0}`, '株数を選ぶ', opts), cancelRow()] });
+        return i.update({ content: `${co.emoji} ${co.name} の株を、何株${arg === 'buy' ? '買い' : '売り'}ますか?`, components: [selectRow(`panel:${kind}:amt:${arg}:${v0}`, '株数を選ぶ', opts), cancelRow()] });
       }
       if (action === 'amt') {
-        if (v0 === 'custom') return i.showModal(modal(`panel:stock:m:${arg}:${arg2}`, arg === 'buy' ? '株を買う' : '株を売る', arg === 'buy' ? '株数' : '株数(空欄で、持っている全部)', '10', arg === 'buy'));
+        if (v0 === 'custom') return i.showModal(modal(`panel:${kind}:m:${arg}:${arg2}`, arg === 'buy' ? '株を買う' : '株を売る', arg === 'buy' ? '株数' : '株数(空欄で、持っている全部)', '10', arg === 'buy'));
         let shares = v0 === 'all' ? null : Number(v0);
         if (v0 === 'max') { // 買える限り: 手持ち・手数料・持てる上限から、計算する
           const cfg = stockCfg(s), m = marketNow(s, i.guildId)[Number(arg2) - 1]; if (!m) return say('その会社は、ありません。');

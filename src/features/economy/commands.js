@@ -953,15 +953,16 @@ export const stockCommand = {
     if (!s.stocksEnabled) return stockOff(i);
     const g = i.guildId, u = i.user.id, cfg = stockCfg(s), market = marketNow(s, g), sub = i.options.getSubcommand();
     if (sub === 'list') {
+      const grp = i.options.getString('group'); // 内部用(パネルから): 'crypto' = 仮想通貨だけ / 'stock' = 株だけ
       const mine = Object.fromEntries(holdings(g, u).map((h) => [h.company, h]));
       let total = 0, cost = 0;
       const match = matcher(i), fieldsAll = market.map((m, n) => {
         const c = companyOf(s, m.company), px = unitPrice(m.price), h = mine[c.id], ev = m.news[0];
         if (h) { total += px * h.shares; cost += h.cost; } // 評価額は、絞り込んでも、全部の持ち株ぶん
-        return { ok: match(c.name, c.ticker), field: { name: `${n + 1}. ${c.emoji} ${c.ticker}  ${c.name}`, value: `**${money(s, px)}** ${arrow(m.change)} ${pct(m.change)}(24時間)\n\`${sparkline(m.spark)}\` 24時間: 高 ${unitPrice(m.hi).toLocaleString()} / 安 ${unitPrice(m.lo).toLocaleString()}\n${h ? `持ち株 **${h.shares}株**(取得 ${money(s, Math.round(h.cost / h.shares))}/株 ・ 損益 **${money(s, px * h.shares - h.cost)}**)` : '持ち株なし'}${ev ? `\n📰 ${ev.minutesAgo}分前: ${ev.up ? '🔺' : '🔻'} ${ev.text}` : ''}\n-# 変動 ${'■'.repeat(m.level)}${'□'.repeat(10 - m.level)} Lv${m.level}(${VOL_LABELS[m.level - 1]})`, inline: false } };
+        return { ok: match(c.name, c.ticker) && (!grp || (grp === 'crypto') === !!m.company.crypto), field: { name: `${n + 1}. ${c.emoji} ${c.ticker}  ${c.name}`, value: `**${money(s, px)}** ${arrow(m.change)} ${pct(m.change)}(24時間)\n\`${sparkline(m.spark)}\` 24時間: 高 ${unitPrice(m.hi).toLocaleString()} / 安 ${unitPrice(m.lo).toLocaleString()}\n${h ? `持ち株 **${h.shares}株**(取得 ${money(s, Math.round(h.cost / h.shares))}/株 ・ 損益 **${money(s, px * h.shares - h.cost)}**)` : '持ち株なし'}${ev ? `\n📰 ${ev.minutesAgo}分前: ${ev.up ? '🔺' : '🔻'} ${ev.text}` : ''}\n-# 変動 ${'■'.repeat(m.level)}${'□'.repeat(10 - m.level)} Lv${m.level}(${VOL_LABELS[m.level - 1]})`, inline: false } };
       });
       const fields = fieldsAll.filter((x) => x.ok).map((x) => x.field); if (!fields.length) return noMatch(i);
-      const e = new EmbedBuilder().setColor(0x2ecc71).setTitle('📈 株式市場').setDescription(`株価は、**${Math.round(cfg.tickMs / 60000)}分ごと**に動きます。売買の手数料は、それぞれ ${(cfg.fee * 100).toFixed(1)}%。\`/stock buy\` \`/stock sell\``).addFields(fields)
+      const e = new EmbedBuilder().setColor(0x2ecc71).setTitle(grp === 'crypto' ? '🪙 仮想通貨市場' : '📈 株式市場').setDescription(`株価は、**${Math.round(cfg.tickMs / 60000)}分ごと**に動きます。売買の手数料は、それぞれ ${(cfg.fee * 100).toFixed(1)}%。\`/stock buy\` \`/stock sell\``).addFields(fields)
         .setFooter({ text: `持ち株の評価額 ${total.toLocaleString()}(損益 ${(total - cost).toLocaleString()})・ 手持ち ${wallet(i).toLocaleString()}` });
       return i.reply({ embeds: [e], ...vis(i) });
     }

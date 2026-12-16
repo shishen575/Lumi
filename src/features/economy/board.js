@@ -9,16 +9,18 @@ import { getKV, setKV } from '../../core/db.js';
  */
 export async function postBoard(client, g, kind, channelId, payload, { replace = true, now = Date.now() } = {}) {
   const ch = (await chanOf(client, channelId)); if (!ch?.isTextBased?.() || ch.guildId !== g) return false;
-  const key = `board:${kind}`, st = getKV(g, key, {});
+  const key = `board:${kind}`, st = getKV(g, key, {}), payloads = Array.isArray(payload) ? payload : [payload]; // 配列なら、複数のメッセージに分けて出す(1通の大きさに、上限があるため)
+  const old = st.ch === ch.id ? (st.msgs?.length ? st.msgs : st.msg ? [st.msg] : []) : [];
   try {
-    if (replace && st.msg && st.ch === ch.id) {
-      if (ch.lastMessageId === st.msg) { // まだ一番下: そのまま書き換える(書き換えられなければ、消して、出し直す)
-        try { await ch.messages.edit(st.msg, payload); setKV(g, key, { ...st, at: now, sticky: replace }); return true; } catch { /* もう無い */ }
+    if (replace && old.length) {
+      if (old.length === payloads.length && ch.lastMessageId === old.at(-1)) { // まだ一番下: そのまま書き換える(書き換えられなければ、消して、出し直す)
+        try { for (let k = 0; k < old.length; k++) await ch.messages.edit(old[k], payloads[k]); setKV(g, key, { ...st, at: now, sticky: replace }); return true; } catch { /* もう無い */ }
       }
-      await ch.messages.delete(st.msg).catch(() => {}); // 上に流れた: 消して、下に出し直す(履歴を読む権限が無くても、消せる)
+      for (const id of old) await ch.messages.delete(id).catch(() => {}); // 上に流れた: 消して、下に出し直す(履歴を読む権限が無くても、消せる)
     }
-    const m = await ch.send({ ...payload, allowedMentions: { parse: [] } });
-    setKV(g, key, { ch: ch.id, msg: m.id, at: now, sticky: !!replace }); return true;
+    const ids = [];
+    for (const p of payloads) ids.push((await ch.send({ ...p, allowedMentions: { parse: [] } })).id);
+    setKV(g, key, { ch: ch.id, msg: ids.at(-1), msgs: ids, at: now, sticky: !!replace }); return true;
   } catch (e) { console.warn(`[board:${kind}] 送れませんでした (${g}): ${e.message}`); return false; }
 }
 /** 前回から minutes 分たっていれば true(まだなら false) */
