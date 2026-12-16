@@ -129,6 +129,7 @@ export function sanitizeEvents(input, current = DEFAULT_EVENTS) {
   }
   return out.length ? out : current;
 }
+const NEWS_PER_COMPANIES = 5; // 出来事を、会社何社につき1つ起こすか(ニュースの間隔を決めたときの数え方)
 export const DEFAULT_NEWS = { rate: 1, events: DEFAULT_EVENTS, every: 0, step: 5, power: 1 };
 const pickEvent = (r, list) => { let x = r() * list.reduce((a, e) => a + e.weight, 0), e = list.at(-1); for (const c of list) { x -= c.weight; if (x < 0) { e = c; break; } } return e; };
 const applicable = (events, companyId) => events.filter((e) => e.enabled && (!e.company || e.company === companyId));
@@ -143,8 +144,12 @@ export function eventAt(guild, companyId, tick, stepFactor = 1, news = DEFAULT_N
   if (news.every > 0) {
     const N = news.every, k = Math.floor(tick / N);
     if (k === Math.floor((tick - news.step) / N)) return null; // その区間の、最初の更新のときだけ
-    const r = mulberry(hash(`nws:${guild}:${k}`)), ids = (news.companyIds ?? COMPANIES.map((c) => c.id)).filter((id) => applicable(events, id).length);
-    if (!ids.length || ids[Math.floor(r() * ids.length)] !== companyId) return null;
+    const ids = (news.companyIds ?? COMPANIES.map((c) => c.id)).filter((id) => applicable(events, id).length);
+    if (!ids.length) return null;
+    // 会社が増えても、1社あたりのニュースの量が、減らないように: 会社5社につき1つの割合で、1回に起きる出来事の数を増やす(5社までは、1つ)
+    const times = Math.max(1, Math.round(ids.length / NEWS_PER_COMPANIES)); let r = null;
+    for (let j = 0; j < times; j++) { const rj = mulberry(hash(j === 0 ? `nws:${guild}:${k}` : `nws:${guild}:${k}:${j}`)); if (ids[Math.floor(rj() * ids.length)] === companyId) { r = rj; break; } }
+    if (!r) return null;
     e = pickEvent(r, applicable(events, companyId));
   } else {
     const r = mulberry(hash(`ev:${guild}:${companyId}:${tick}`));
