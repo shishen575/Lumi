@@ -40,10 +40,12 @@ export const DEFAULTS = {
   newsEvery: 10,           // 新しいニュースが起きる間隔(分)。0 = ランダム(1日に1〜2回ほど)
   newsPower: 25,           // ニュースで動く強さ(%。100 = 出来事に書いた割合のまま)
   newsChannelId: null,     // 新聞チャンネル(株のニュースを出す)
+  cryptoNewsChannelId: null, // 仮想通貨のニュースを出すチャンネル(空なら、新聞チャンネルに、いっしょに出す)
   priceChannelId: null,    // 値段表(ペット・不動産・闇市)を出すチャンネル
   priceBoardMin: 30,       // 値段表を出す間隔(分)
   priceBoardReplace: true, // true: いつも一番下に最新の1つだけ(前のは書き換え/削除) / false: 毎回、新しく出す
   stockChannelId: null,    // 株価のグラフを出すチャンネル
+  cryptoChannelId: null,   // 仮想通貨のグラフを出すチャンネル(空なら、株価のグラフに、いっしょに出す)
   stockBoardMin: 5,        // グラフを出す間隔(分)
   stockBoardEdit: true,    // true: 1つのメッセージを更新 / false: 毎回、新しく出す
   lotteryMention: true,    // 抽選の発表で、くじを買った人にメンションする
@@ -99,10 +101,12 @@ export function saveSettings(guildId, s) {
     newsEvery: s.newsEvery === undefined ? cur.newsEvery : clamp(s.newsEvery, 0, 1440, DEFAULTS.newsEvery),
     newsPower: s.newsPower === undefined ? cur.newsPower : clamp(s.newsPower, 0, 500, DEFAULTS.newsPower),
     newsChannelId: s.newsChannelId === undefined ? cur.newsChannelId : (/^\d{15,25}$/.test(String(s.newsChannelId ?? '')) ? String(s.newsChannelId) : null),
+    cryptoNewsChannelId: s.cryptoNewsChannelId === undefined ? cur.cryptoNewsChannelId : (/^\d{15,25}$/.test(String(s.cryptoNewsChannelId ?? '')) ? String(s.cryptoNewsChannelId) : null),
     priceChannelId: s.priceChannelId === undefined ? cur.priceChannelId : (/^\d{15,25}$/.test(String(s.priceChannelId ?? '')) ? String(s.priceChannelId) : null),
     priceBoardMin: s.priceBoardMin === undefined ? cur.priceBoardMin : clamp(s.priceBoardMin, 5, 1440, DEFAULTS.priceBoardMin),
     priceBoardReplace: s.priceBoardReplace === undefined ? cur.priceBoardReplace : !!s.priceBoardReplace,
     stockChannelId: s.stockChannelId === undefined ? cur.stockChannelId : (/^\d{15,25}$/.test(String(s.stockChannelId ?? '')) ? String(s.stockChannelId) : null),
+    cryptoChannelId: s.cryptoChannelId === undefined ? cur.cryptoChannelId : (/^\d{15,25}$/.test(String(s.cryptoChannelId ?? '')) ? String(s.cryptoChannelId) : null),
     stockBoardMin: s.stockBoardMin === undefined ? cur.stockBoardMin : clamp(s.stockBoardMin, 5, 1440, DEFAULTS.stockBoardMin),
     stockBoardEdit: s.stockBoardEdit === undefined ? cur.stockBoardEdit : !!s.stockBoardEdit,
     stockLevels: s.stockLevels === undefined ? cur.stockLevels : sanitizeLevels(s.stockLevels, cur.stockLevels),

@@ -18,11 +18,16 @@ export function newsEmbed(s, n) {
 export async function newspaperTick(client, now = Date.now()) {
   for (const g of client.guilds.cache.keys()) {
     try {
-      const s = getSettings(g); if (!s.stocksEnabled || !s.newsChannelId) continue;
+      const s = getSettings(g); if (!s.stocksEnabled || !(s.newsChannelId || s.cryptoNewsChannelId)) continue;
       marketNow(s, g, now); // 株価を、いままで進める(その間に起きたニュースが記録される)
       const rows = takeNews(g, Math.floor(now / MIN) - 180); if (!rows.length) continue;
-      const ch = (await chanOf(client, s.newsChannelId)); if (!ch?.isTextBased?.() || ch.guildId !== g) continue;
-      for (let i = 0; i < rows.length; i += 10) await ch.send({ content: i === 0 ? '📰 **ルミ新聞 号外**' : undefined, embeds: rows.slice(i, i + 10).map((r) => newsEmbed(s, r)), allowedMentions: { parse: [] } }).catch((e) => console.warn(`[newspaper] 送れませんでした (${g}): ${e.message}`));
+      // 仮想通貨のニュースは、仮想通貨のチャンネルが決まっていれば、そちらへ。それ以外は、新聞チャンネルへ
+      const isCrypto = (r) => !!companiesOf(s).find((x) => x.id === r.company)?.crypto, toCrypto = (r) => !!s.cryptoNewsChannelId && isCrypto(r);
+      for (const [chId, list, head] of [[s.newsChannelId, rows.filter((r) => !toCrypto(r)), '📰 **ルミ新聞 号外**'], [s.cryptoNewsChannelId, rows.filter(toCrypto), '🪙 **仮想通貨ニュース 速報**']]) {
+        if (!chId || !list.length) continue;
+        const ch = (await chanOf(client, chId)); if (!ch?.isTextBased?.() || ch.guildId !== g) continue;
+        for (let i = 0; i < list.length; i += 10) await ch.send({ content: i === 0 ? head : undefined, embeds: list.slice(i, i + 10).map((r) => newsEmbed(s, r)), allowedMentions: { parse: [] } }).catch((e) => console.warn(`[newspaper] 送れませんでした (${g}): ${e.message}`));
+      }
     } catch (e) { console.error(`[newspaper] 失敗 (${g}):`, e.message); }
   }
 }

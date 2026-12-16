@@ -10,7 +10,7 @@ import { registerReplyDecorator } from '../../core/commands.js';
 registerReplyDecorator(decorateReply); // 通貨の返事に、実行者の名前と残高を足す
 import { crimeHelp, jobHelp, lifeHelp } from './help.js';
 import { settleAll } from './lotteryengine.js';
-import { boardTick, stockStickItem } from './stockboard.js';
+import { boardTick, stockStickItem, cryptoStickItem } from './stockboard.js';
 import { stickChannels } from './board.js';
 import { newspaperTick } from './newspaper.js';
 import { priceTick, priceStickItem } from './priceboard.js';
@@ -53,7 +53,7 @@ export default {
     // 制限時間を過ぎて放置された大型銀行強盗を、15秒ごとに失敗として精算する(放置で罰を逃れられないように)
     // 起動した直後の30秒は、保留する(BOTが止まっていた間に、制限時間が過ぎた強盗を、すぐ失敗にしない)
     // 株価グラフ・値段表のチャンネルで、誰かが話したら、ボードを一番下に出し直す
-    client.on(Events.MessageCreate, stickChannels(client, (g) => [priceStickItem(client), stockStickItem(client), ...panelStickItems(client), ...catStickItems(client, g), ...customStickItems(client, g)]));
+    client.on(Events.MessageCreate, stickChannels(client, (g) => [priceStickItem(client), stockStickItem(client), cryptoStickItem(client), ...panelStickItems(client), ...catStickItems(client, g), ...customStickItems(client, g)]));
     client.once(Events.ClientReady, () => {
       setTimeout(() => migrateCatPanels(client), 15_000).unref?.(); // コマンドの登録が、おちついてから
       holdHeistSweep(30_000); setInterval(() => resolveExpiredHeists(client), 15_000).unref?.();
