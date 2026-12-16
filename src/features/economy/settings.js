@@ -38,6 +38,7 @@ export const DEFAULTS = {
   customStocks: [],        // サーバーで作った会社(名前・ティッカー・基準の株価・値動きの大きさ)
   scandalEnabled: false,   // お金を払って、会社の不祥事を起こせる(/scandal)
   newsEvery: 10,           // 新しいニュースが起きる間隔(分)。0 = ランダム(1日に1〜2回ほど)
+  newsAmount: 100,         // 1社あたりのニュースの量(%。100 = 会社5社につき、間隔ごとに1つ。「ニュースの間隔」を決めているときに使う)
   newsPower: 25,           // ニュースで動く強さ(%。100 = 出来事に書いた割合のまま)
   newsChannelId: null,     // 新聞チャンネル(株のニュースを出す)
   cryptoNewsChannelId: null, // 仮想通貨のニュースを出すチャンネル(空なら、新聞チャンネルに、いっしょに出す)
@@ -99,6 +100,7 @@ export function saveSettings(guildId, s) {
     customStocks: s.customStocks === undefined ? cur.customStocks : sanitizeCustomStocks(s.customStocks, cur.customStocks),
     scandalEnabled: s.scandalEnabled === undefined ? cur.scandalEnabled : !!s.scandalEnabled,
     newsEvery: s.newsEvery === undefined ? cur.newsEvery : clamp(s.newsEvery, 0, 1440, DEFAULTS.newsEvery),
+    newsAmount: s.newsAmount === undefined ? cur.newsAmount : clamp(s.newsAmount, 10, 1000, DEFAULTS.newsAmount),
     newsPower: s.newsPower === undefined ? cur.newsPower : clamp(s.newsPower, 0, 500, DEFAULTS.newsPower),
     newsChannelId: s.newsChannelId === undefined ? cur.newsChannelId : (/^\d{15,25}$/.test(String(s.newsChannelId ?? '')) ? String(s.newsChannelId) : null),
     cryptoNewsChannelId: s.cryptoNewsChannelId === undefined ? cur.cryptoNewsChannelId : (/^\d{15,25}$/.test(String(s.cryptoNewsChannelId ?? '')) ? String(s.cryptoNewsChannelId) : null),

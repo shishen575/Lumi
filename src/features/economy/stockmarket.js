@@ -13,7 +13,7 @@ export const sparkline = (values) => { const lo = Math.min(...values), hi = Math
  */
 export function marketNow(s, g, now = Date.now()) {
   const cfg = stockCfg(s), step = Math.max(1, Math.round(cfg.tickMs / MIN)), nowMin = Math.floor(now / MIN), factor = step / BASE_STEP;
-  const newsCfg = { companyIds: companiesOf(s).map((c) => c.id), rate: cfg.newsRate, events: s.newsEvents, every: s.newsEvery, step, power: s.newsPower / 100 }; // ニュースの設定(間隔・強さ)
+  const newsCfg = { companyIds: companiesOf(s).map((c) => c.id), rate: cfg.newsRate, events: s.newsEvents, every: s.newsEvery, step, power: s.newsPower / 100, amount: (s.newsAmount ?? 100) / 100 }; // ニュースの設定(間隔・強さ)
   return companiesOf(s).map((c) => {
     const level = s.stockLevels?.[c.id] ?? c.level ?? DEFAULT_LEVELS[c.id];
     let last = lastStockRow(g, c.id);
