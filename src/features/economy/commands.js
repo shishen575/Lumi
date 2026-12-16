@@ -428,11 +428,11 @@ function rmBody(st, deadline, uid, note = '') {
   const done = st.results.map((ok, n) => `${ok ? '✅' : '❌'} ${stepLabel(st.order.steps[n])}`).join('  ');
   const e = new EmbedBuilder().setColor(BLUE).setTitle(`${title} — ${T.emoji} ${T.name}`).setAuthor({ name: st.name, iconURL: st.avatar })
     .setDescription(`**${T.gimmick}**: ${T.gimmickText}\n制限時間: <t:${Math.floor(deadline / 1000)}:R> まで ・ 工程 **${st.idx + 1} / ${total}**${done ? `\n${done}` : ''}${note ? `\n${note}` : ''}\n\n${step.prompt}`);
-  const btns = step.options.map((label, k) => new ButtonBuilder().setCustomId(`eco:rm:${uid}:${st.idx}:${k}`).setLabel(label).setStyle(ButtonStyle.Secondary));
-  // 4つ横に並べると、スマホでは、ボタンが細くなって、「1…」のように、文字が切れる。2つずつ、2段にすると、ボタンが広くなって、全部読める
-  const per = btns.length > 2 && step.options.some((x) => String(x).length > 2) ? 2 : 5, rows = [];
-  for (let k = 0; k < btns.length; k += per) rows.push(new ActionRowBuilder().addComponents(btns.slice(k, k + per)));
-  return { embeds: [e], components: rows };
+  // ボタンの文字が、端末によっては「…」に切れてしまう。選択肢は、本文に番号をつけて書き、ボタンは、番号だけにする
+  const NUM = ['1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣'];
+  e.setDescription(`${e.data.description}\n\n${step.options.map((x, k) => `${NUM[k] ?? k + 1} ${x}`).join('\n')}`);
+  const row = new ActionRowBuilder().addComponents(step.options.map((_, k) => new ButtonBuilder().setCustomId(`eco:rm:${uid}:${st.idx}:${k}`).setLabel(String(k + 1)).setStyle(ButtonStyle.Secondary)));
+  return { embeds: [e], components: [row] };
 }
 async function startRamen(i, s, key, j, rng) {
   const g = i.guildId, u = i.user.id, shift = isShiftGame(key), rc = shift ? shiftCfg(s) : ramenCfg(s), fx = userFx(s, g, u);
